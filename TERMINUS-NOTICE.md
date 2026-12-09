@@ -35,6 +35,7 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows); `Win32_System_Threading` (whether a process runs) |
 | `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
+| `scripts/terminus-install-windows.ps1` | new: installs the CI's app and core packages for the current Windows user (Programs\\terminus, Programs\\terminus-core, Start menu, PATH) |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |
 | `.github/workflows/terminus.yml` | new: our CI |
 | `.github/dependabot.yml` | removed: dependency updates come from upstream merges |
