@@ -8,6 +8,7 @@ import { fmtReset, resetAt, when, ago, rateTier } from "../fmt.js";
 import { effectivePace } from "../lib/pace.js";
 import { tierColor, chip, bar, section } from "./parts.js";
 import { rateBlock } from "./gauge.js";
+import { machineCard } from "./machine-card.js";
 
 function titles(w) {
   if (T.windows[w.id]) return [T.windows[w.id], w.id === "five_hour" ? "5h" : "7d"];
@@ -92,5 +93,8 @@ export function limitsView(t, snap, now) {
     box.child(div().px(4).text_size(11).text_color(t.muted).child(text));
   }
   if (limits?.note && windows.length) box.child(div().px(4).text_size(11).text_color(t.dim).child(limits.note));
+  // o cartão da máquina no fim da coluna (S1): null até a 1ª amostra ou com "Mostrar no painel" desligado
+  const machine = machineCard(t, { snap, now }, null);
+  if (machine) box.child(machine);
   return box;
 }

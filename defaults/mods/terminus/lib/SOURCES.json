@@ -125,6 +125,20 @@
       "patches": [],
       "originalSha256": "bef609f20946578ad35f166b092f5d2be0029030a91b7aabb83c3ebdfc080dd9",
       "copySha256": "696e2cca758991110f95f6c22b7b047a6877630b672f3d01c97baebf8858458a"
+    },
+    "machine.js": {
+      "from": "src/shared/machine.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "3d35811824412588f7714e61d46ef5bc11396fdc267f458018909698fdabe3ac",
+      "copySha256": "49c8ed773709d75751eb4f78c0993437b5fd20dcc2d3a9e203f6f9a113c50bbd"
+    },
+    "resources.js": {
+      "from": "src/shared/resources.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "0fc37f14881b08aaca4942c0356e0bf79e1b06054769bb4ef7a34af8c6f7c2e6",
+      "copySha256": "f32f35d758234ee1eb0aa73b08c3ff6c56b76135c5e111a596c36dcd7caafe57"
     }
   },
   "tests": {
@@ -260,6 +274,20 @@
       "patches": [],
       "originalSha256": "4a7acfe0e073456e80b20d48661d94c156c19534cea1d9eefbfee7a3407c799d",
       "copySha256": "f0e545f5848293e41193383bf537c4908fc55635f7b035b8492db3731bdcea9e"
+    },
+    "machine.test.mjs": {
+      "from": "src/shared/machine.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "c53aa37b83415de8572cfc16f79000bf7ba22e1ff2cb814e67988debfaf5459a",
+      "copySha256": "f5bd850b00e823d32e52f271d626fa1888d6e710a93922e705fc97adcd007107"
+    },
+    "resources.test.mjs": {
+      "from": "src/shared/resources.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "929a068291bc6abef562f42be8e5ed3fb828d876687d76fc03c3ad424768bb7a",
+      "copySha256": "e572794f4be47d51f842cd9368fbe5e72710ad780e41a25ed156adb69e7c392f"
     }
   }
 }
