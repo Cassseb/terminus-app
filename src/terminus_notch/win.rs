@@ -20,8 +20,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 pub type Handle = isize;
 
 // dwmapi.h: Windows 11's rounded corners and the window border.
-const DWMWA_WINDOW_CORNER_PREFERENCE: i32 = 33;
-const DWMWA_BORDER_COLOR: i32 = 34;
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+const DWMWA_BORDER_COLOR: u32 = 34;
 const DWMWCP_DONOTROUND: u32 = 1;
 const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
 
