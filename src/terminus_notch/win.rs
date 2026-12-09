@@ -45,9 +45,9 @@ pub fn prepare(h: Handle) {
         SetWindowLongPtrW(w, GWL_STYLE, (WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) as isize);
         SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         let round = DWMWCP_DONOTROUND;
-        DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const u32 as *const c_void, 4);
+        DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &round as *const u32 as *const c_void, 4);
         let none = DWMWA_COLOR_NONE;
-        DwmSetWindowAttribute(w, DWMWA_BORDER_COLOR, &none as *const u32 as *const c_void, 4);
+        DwmSetWindowAttribute(w, DWMWA_BORDER_COLOR as u32, &none as *const u32 as *const c_void, 4);
     }
 }
 
