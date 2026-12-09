@@ -18,13 +18,14 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `build.rs`, `scripts/terminus_build.rs` (new) | the shipped mods (`defaults/mods`, `defaults/frame`) are embedded in our names, with our logo, in English and in Portuguese (`<NAME>_PT`); checked edits: no "Coming from herdr?" note in the welcome, a language choice on the welcome and in Settings › Look, Settings says Terminus never sends usage data, and the Terminus panel's button in the tab bar and on the welcome's list; the main layout with the Terminus panel; the Windows program icon is ours |
 | `i18n/` (new), `scripts/terminus-i18n-check.py`, `scripts/terminus-i18n-js-check.py` (new) | Portuguese (Brazil): the dictionary for the shipped mods and the app's own texts, and the tools that check it against the source and as JavaScript |
 | `assets/terminus/` | new: Terminus's own icons (`terminus.svg` is the source; `.ico` for Windows with a light edge, `.icns` for macOS, the setup and welcome pictures) |
-| `src/main.rs` | declares `brand`; help, `--skill`, version, window title and app id from `brand` |
+| `src/main.rs` | declares `brand`; help, `--skill`, version, window title and app id from `brand`; opens the notch with the main window (`terminus_notch::start`) |
 | `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names; the shipped mods installed in the language people see; our mods get the `terminus` host module |
 | `defaults/mods/terminus/` | new: the Terminus panel (sessions and usage limits); its `lib/` brings the Terminus Electron app's own pure code (same owner) |
 | `defaults/mods/workspace-chrome/terminus.svg` | new: the panel's icon on the welcome |
-| `src/window.rs` | the shipped main layout comes from `brand::MAIN_LAYOUT` (the Terminus panel first in the right-hand stack, shown) |
+| `src/window.rs` | the shipped main layout comes from `brand::MAIN_LAYOUT` (the Terminus panel first in the right-hand stack, shown); `mod_runtime()`, the window's mod VM, for the notch's window to load its copy in |
 | `terminus-tests/` | new: the panel engine's tests (Node) and a comparison with the Electron app on a real machine |
-| `src/terminus_host.rs` | new: the `terminus` host module for Terminus's mods (the end of a big file, file sizes and times, whether a process runs) |
+| `src/terminus_host.rs` | new: the `terminus` host module for Terminus's mods (the end of a big file, file sizes and times, whether a process runs, the notch's state and actions) |
+| `src/terminus_notch.rs`, `src/terminus_notch/` (new) | the notch: a window of its own above every program (Windows and macOS) hosting the Terminus panel collapsed to a bar, opening under the pointer; Ctrl+Alt+Z shows and hides it |
 | `src/control.rs` | the control socket and its messages from `brand` |
 | `src/core_bin.rs`, `src/core_bin/cli_link.rs` | finds, installs and links `terminus-core`/`tm` with the names from `brand` |
 | `src/wsl.rs` | the WSL probe looks for `terminus-core`/`tm` |
@@ -32,12 +33,12 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `src/commands.rs`, `src/macos.rs` | command descriptions and the macOS menus in our names and language |
 | `src/telemetry.rs`, `src/feedback.rs` | off: Terminus sends no usage data or feedback to Herdr's servers |
 | `src/setup.rs` | the setup window's title, app id, icon and texts in our names |
-| `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows); `Win32_System_Threading` (whether a process runs) |
+| `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows); `Win32_System_Threading` (whether a process runs); `Win32_Graphics_Gdi`, `Win32_Graphics_Dwm`, `Win32_UI_HiDpi` and `raw-window-handle` on macOS (the notch's window) |
 | `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
 | `scripts/terminus-install-windows.ps1` | new: installs the CI's app and core packages for the current Windows user (Programs\\terminus, Programs\\terminus-core, Start menu, PATH) |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |
-| `.github/workflows/terminus.yml` | new: our CI |
+| `.github/workflows/terminus.yml` | new: our CI (a branch run keeps its packages in drafts of its own, `ci-windows-<branch>`) |
 | `.github/dependabot.yml` | removed: dependency updates come from upstream merges |
 | `TERMINUS-NOTICE.md` | new: this file |
 

@@ -228,19 +228,21 @@ jobs:
           exit 0
       # The account's artifact quota is full: the package goes to a draft
       # release of this private repository (never published, visible only to
-      # the repository's people), replaced on every push to main.
+      # the repository's people), replaced on every push to main. A branch run
+      # (workflow_dispatch) gets its own draft, ci-windows-<branch>: it never
+      # replaces main's.
       - name: Draft release (ci-windows)
-        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name == 'main' && 'ci-windows' || format('ci-windows-{0}', github.ref_name) }}
         run: |
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .tag_name == "ci-windows") | .id'); do
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
           done
-          gh release create ci-windows dist/terminus-windows-x86_64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "Terminus CI (Windows) ${GITHUB_SHA::7}" \
-            --notes "Rascunho da CI, nunca publicado: o pacote do app para Windows do commit $GITHUB_SHA, para provas. Substituído a cada envio na main."
+          gh release create "$TAG" dist/terminus-windows-x86_64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Terminus CI (Windows, $GITHUB_REF_NAME) ${GITHUB_SHA::7}" \
+            --notes "Rascunho da CI, nunca publicado: o pacote do app para Windows do commit $GITHUB_SHA ($GITHUB_REF_NAME), para provas. Substituído a cada rodada deste ramo."
 
   build-macos:
     if: github.event_name == 'workflow_dispatch' && inputs.macos
@@ -268,16 +270,17 @@ jobs:
           case "$v" in "terminus "*) ;; *) echo "expected 'terminus <version>'"; exit 1 ;; esac
       # The account's artifact quota is full: the package goes to a draft
       # release of this private repository (never published, visible only to
-      # the repository's people), replaced on every push to main.
+      # the repository's people), replaced on every push to main; a branch
+      # gets its own (ci-macos-<branch>).
       - name: Draft release (ci-macos)
-        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name == 'main' && 'ci-macos' || format('ci-macos-{0}', github.ref_name) }}
         run: |
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .tag_name == "ci-macos") | .id'); do
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id"); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
           done
-          gh release create ci-macos dist/terminus-macos-aarch64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "Terminus CI (Mac) ${GITHUB_SHA::7}" \
-            --notes "Rascunho da CI, nunca publicado: o pacote do app para Mac do commit $GITHUB_SHA, para provas. Substituído a cada envio na main."
+          gh release create "$TAG" dist/terminus-macos-aarch64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Terminus CI (Mac, $GITHUB_REF_NAME) ${GITHUB_SHA::7}" \
+            --notes "Rascunho da CI, nunca publicado: o pacote do app para Mac do commit $GITHUB_SHA ($GITHUB_REF_NAME), para provas. Substituído a cada rodada deste ramo."

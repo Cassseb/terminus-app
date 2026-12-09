@@ -6,10 +6,12 @@ import { theme, window, props, notify, playSound, nextCommand } from "herdr";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
 import { start } from "./store.js";
 import { T } from "./texts.js";
-import { noticesBetween } from "./notices.js";
 import { answerByNumber } from "./shortcut.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
+// O notch: esta mesma tela numa janela por cima de todos os programas (props().notch, src/terminus_notch.rs).
+import { notchView, notchButton } from "./view/notch.js";
+import { notchAction } from "terminus";
 
 // Quanto tempo o aviso do rascunho fica à vista.
 const NOTICE_MS = 30_000;
@@ -20,8 +22,9 @@ export default class Terminus extends View {
     this.notice = null;
     const engine = start(
       cx,
-      (snap, cx) => {
-        announce(noticesBetween(this.snap, snap));
+      // os avisos de "terminou" e "espera você" chegam a uma cópia só (store.js: o motor é um para todas)
+      (snap, cx, notices) => {
+        announce(notices);
         this.snap = snap;
         cx.notify();
       },
@@ -36,6 +39,11 @@ export default class Terminus extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
+        // "terminus.notch" mostra e oculta o notch; notch-on, notch-off, notch-layout-side...
+        if (/^notch(-|$)/.test(String(c))) {
+          notchAction(String(c));
+          continue;
+        }
         const m = /^answer-([1-9])$/.exec(String(c));
         if (!m) continue;
         const pick = answerByNumber(this.snap, Number(m[1]));
@@ -49,15 +57,17 @@ export default class Terminus extends View {
     // Os tempos ("há 5 min", "reinicia em 2h") andam sozinhos: repinta de vez em quando.
     cx.timer.every(15000, (cx) => {
       if (this.notice && Date.now() - this.notice.at > NOTICE_MS) this.notice = null;
-      if (this.snap && window()?.visible !== false) cx.notify();
+      if (this.snap && (props()?.notch === true || window()?.visible !== false)) cx.notify();
     });
   }
 
   render(cx) {
     const t = theme();
+    if (props()?.notch === true) return notchView(t, this.snap, Date.now(), this.actions, this.notice ? noticeText(this.notice, this.snap) : null);
     const bare = props()?.bare === true;
     const snap = this.snap;
     const now = Date.now();
+    const notchToggle = notchButton(t);
     const totals = snap ? totalsLine(snap) : null;
     const banner = snap ? incidentBanner(t, snap) : null;
     const notice = this.notice ? noticeText(this.notice, snap) : null;
@@ -68,7 +78,8 @@ export default class Terminus extends View {
         .when(!bare, (el) => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child(T.title))
         .when(Boolean(snap?.account), (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(snap.account)))
-        .child(div().flex_1()))
+        .child(div().flex_1())
+        .when(Boolean(notchToggle), (el) => el.child(notchToggle)))
       .child(snap
         ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().py(6).gap(4)
           .when(Boolean(banner), (el) => el.child(div().px(8).pb(4).child(banner)))
