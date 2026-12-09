@@ -150,12 +150,8 @@ async function monta() {
   const antes = Object.fromEntries(Object.entries(ELECTRON_FILES).map(([k, f]) => [k, sha(f)]));
   fs.writeFileSync(STATE, JSON.stringify({ antes, electronPipe: pipes().includes(path.basename(ELECTRON)) }, null, 2));
   fs.writeFileSync(MODLOG, '');
-  // os limites do painel: sem dataDir do Electron o painel da prova não os leria; uma CÓPIA (só lida do Electron) do que a statusline e a consulta de uso gravaram
-  const eData = path.join(process.env.LOCALAPPDATA || '', 'Terminus');
-  const eState = path.join(process.env.APPDATA || '', 'Terminus');
-  if (fs.existsSync(path.join(eData, 'feed'))) fs.cpSync(path.join(eData, 'feed'), path.join(PROVA, 'dados/feed'), { recursive: true });
-  if (fs.existsSync(path.join(eData, 'ledger.json'))) fs.copyFileSync(path.join(eData, 'ledger.json'), path.join(PROVA, 'dados/ledger.json'));
-  for (const f of ['state.json']) if (fs.existsSync(path.join(eState, f))) fs.copyFileSync(path.join(eState, f), path.join(PROVA, 'estado', f));
+  // (o painel da prova não mostra os limites: com dataDir próprio ele lê feeds e state.json próprios, vazios. Copiar os do Electron faz o
+  // motor do painel parar em contas pesadas — não é do S1; os limites se veem no espelho, sem config.json)
   out({ montada: PROVA, config, antes });
 }
 
@@ -192,7 +188,7 @@ async function prova() {
   const refScript = [
     "$o = Get-CimInstance Win32_OperatingSystem",
     "$d = Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='C:'\"",
-    "$c = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter \"Name='_Total'\"",
+    "$cs = 1..3 | ForEach-Object { Start-Sleep -Milliseconds 700; (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor | Where-Object Name -eq '_Total').PercentProcessorTime }; $c = [pscustomobject]@{ PercentProcessorTime = [math]::Round(($cs | Measure-Object -Average).Average) }",
     "@{ totalMB = [math]::Round($o.TotalVisibleMemorySize/1KB); freeMB = [math]::Round($o.FreePhysicalMemory/1KB); commitMB = [math]::Round(($o.TotalVirtualMemorySize-$o.FreeVirtualMemory)/1KB); limitMB = [math]::Round($o.TotalVirtualMemorySize/1KB); diskFreeMB = [math]::Round($d.FreeSpace/1MB); diskTotalMB = [math]::Round($d.Size/1MB); cpu = $c.PercentProcessorTime; cores = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors } | ConvertTo-Json -Compress",
   ].join('; ');
   const ref = JSON.parse((await ps(refScript)).stdout || 'null');
