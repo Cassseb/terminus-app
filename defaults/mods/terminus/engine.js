@@ -12,6 +12,9 @@
 //   term?: { terminalOf(session), screen(address) } — a aba de cada sessão no Terminus (term.js)
 //   typed?: { keys(sessionId) } — o que o Terminus digitou em cada sessão (executor.js): vira interrupção,
 //     não a sua resposta (o withoutNotchTyped do Electron). Sem ele, só vale a marca NOTCH_MARK.
+//
+// S4: as sessões do Codex, do OpenCode e do Antigravity chegam prontas pela parte `agents` (`setExtra`), como o
+// `extraSessions` do Electron; o retrato ganha `agentAccounts` (os limites deles) e `codexStatus`.
 
 import { buildSnapshot, stampFeeds } from './lib/snapshot.js';
 import { registryFrom, pidReused } from './lib/local.js';
@@ -93,6 +96,20 @@ export function createStore(io) {
   let defaultMode = { at: -Infinity, value: null };
   let status = { askedAt: -Infinity, checkedAt: 0, value: null };
   let previousFocusId = null;
+  /**
+   * S4: as sessões do Codex, do OpenCode e do Antigravity e os limites das contas deles, prontos (a parte `agents`,
+   * units/agents-core.js, liga com `setExtra`): `(now) → { sessions, accounts, codexStatus }`, síncrono, do que ela
+   * já leu. Sem ela, só o Claude Code, como antes.
+   */
+  let extra = null;
+  const extraNow = (now) => {
+    if (!extra) return null;
+    try {
+      return extra(now);
+    } catch {
+      return null;
+    }
+  };
 
   async function readFeeds() {
     const list = (await io.listFiles(io.paths.feeds)) ?? [];
@@ -313,6 +330,7 @@ export function createStore(io) {
     refreshStatus(now);
     const modes = Object.fromEntries(modeBy);
     if (fallbackMode) for (const r of sessions) if (r.alive && r.sessionId && !modes[r.sessionId]) modes[r.sessionId] = fallbackMode;
+    const others = extraNow(now);
     const snap = buildSnapshot({
       now,
       feeds,
@@ -329,12 +347,23 @@ export function createStore(io) {
       where,
       modes,
       history: state?.limitHistory?.[acct.id ?? '-'] ?? null,
-      extraSessions: [],
+      extraSessions: others?.sessions ?? [],
     });
+    // S4: os limites das contas dos outros agentes (o Codex e o Antigravity; o OpenCode não diz os dele) e o status do Codex
+    snap.agentAccounts = others?.accounts ?? [];
+    snap.codexStatus = others?.codexStatus ?? null;
     // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto)
     snap.electronAlive = ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS;
     const nicknames = state?.nicknames ?? {};
-    for (const s of snap.sessions ?? []) if (typeof nicknames[s.id] === 'string' && nicknames[s.id]) s.name = nicknames[s.id];
+    // o Electron grava { name, at } (main.mjs, setNickname); texto solto também vale. O nome de antes fica em baseName.
+    for (const s of snap.sessions ?? []) {
+      const nick = nicknames[s.id];
+      const name = typeof nick === 'string' ? nick : nick?.name;
+      if (typeof name === 'string' && name) {
+        s.baseName = s.name;
+        s.name = name;
+      }
+    }
     previousFocusId = snap.focus?.id ?? null;
     return snap;
   }
@@ -349,5 +378,9 @@ export function createStore(io) {
     session: (id) => sessionInfo.get(id) ?? null,
     /** Marca a pergunta respondida (typing: digitando ainda); null tira a marca. */
     answered: (id, mark) => (mark ? answeredBy.set(id, mark) : answeredBy.delete(id)),
+    /** S4: liga (ou desliga, com null) as sessões dos outros agentes (ver `extra` acima). */
+    setExtra: (fn) => {
+      extra = typeof fn === 'function' ? fn : null;
+    },
   };
 }

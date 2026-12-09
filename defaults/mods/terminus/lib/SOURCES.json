@@ -125,6 +125,120 @@
       "patches": [],
       "originalSha256": "bef609f20946578ad35f166b092f5d2be0029030a91b7aabb83c3ebdfc080dd9",
       "copySha256": "696e2cca758991110f95f6c22b7b047a6877630b672f3d01c97baebf8858458a"
+    },
+    "agents/codex.js": {
+      "from": "src/main/agents/codex.mjs",
+      "kind": "functions",
+      "node": "fs e path: as pastas, as travas pelo lsof e a leitura dos rollouts",
+      "consts": [
+        "LOCK_DIR",
+        "ID_RE",
+        "num",
+        "QUESTION_TOOLS"
+      ],
+      "functions": [
+        "parseWinLocks",
+        "parseRollout",
+        "codexWindows",
+        "patchLines",
+        "patchFailed",
+        "addPatchLines",
+        "parseJsonl",
+        "parseSessionIndex"
+      ],
+      "originalSha256": "c5d13bf13a4e066dc231a17bd1b4f21ad5859326c11d809a2c420bbf643d5d65",
+      "copySha256": "cb1b9cbb331beb33450b439cbf9d4b73928c1e783c5f6001c6c20ce4bf0b2887",
+      "functionSha256": {
+        "parseWinLocks": "a90aa603b8bbb860000118b71cd330bd47d2c04b5dfb17efc2ebbe56726c9983",
+        "parseRollout": "1a92d5f6316717e9ebbd6a9e868580b297f6b6d1aa65ddc63f6051fcd9e0cb7b",
+        "codexWindows": "1fb860176aeb041325f8cf35400076f8add356a713f36066d57c6bf2c0ff38d6",
+        "patchLines": "d8fffe6f1c8f67fa3387b0dd8e7fed3c75527d4d32869823789b4c945ea3db8d",
+        "patchFailed": "dad6cb1ab734d0344757eb133c4670b116f9868eb68a84b61838b40045242b31",
+        "addPatchLines": "55473ea16cad88f3954b77bba5f976c45fffbd18615e2a2ba70a5f523f98b11e",
+        "parseJsonl": "a52de7ebb942218478eb1bef70cd0166201bcb5c1fc4dfe9216ec12c64f09daa",
+        "parseSessionIndex": "97b275ffe32ebd7bb808d783552ab574a592e13c40b98f156fad89a74f96b9cd"
+      },
+      "constSha256": {
+        "LOCK_DIR": "750090b0b6f315a1d136f8b185ca49df8b5052fe62b0098ac2dca784cbd81788",
+        "ID_RE": "cace77c4fef2562b563635ee34b95199881f7fcdbdbaa54cd7f70aea470c63d0",
+        "num": "a669576287eeff77bd117bff5d9fbb548f7ec6bcf46896ae1c9de537c91f5564",
+        "QUESTION_TOOLS": "0bd3d189500967d6d51e54270b7646fb216c3db0fa41a61aecde545073ae6118"
+      }
+    },
+    "agents/agy.js": {
+      "from": "src/main/agents/agy.mjs",
+      "kind": "functions",
+      "node": "fs, os e path: os retratos, a conversa e o settings.json do agy",
+      "consts": [
+        "AGY_FEED_TTL_MS",
+        "RULE",
+        "OPTION",
+        "hash"
+      ],
+      "functions": [
+        "agyLastTurn",
+        "agyState",
+        "agyWindows",
+        "agyPromptEmpty",
+        "agyPermissionFromScreen",
+        "agyPermissionSteps",
+        "formatAgyModelTarget"
+      ],
+      "originalSha256": "a9a13ce8ce5445e3f3c011b52fce02ca2ef117368ee2cbd4221911a7346b86f0",
+      "copySha256": "b1557c3ccdb16f63037cd3c3514d23f1e6442e8cd0d4c222119e972e6d59ffae",
+      "functionSha256": {
+        "agyLastTurn": "6f5e19e4dd172b33d01b48768e08ae6317d3f7f7e2cf724c1c4a59fedaf09e55",
+        "agyState": "6232055ba4bfc784f8dd1079c184b0cacfffdfa1ac7bf86c5ad91cc5288b5ac3",
+        "agyWindows": "0e8f7a0186f57235fb1a004300211c73ac6722b7c90ffc7ce9f5bda83879b6fc",
+        "agyPromptEmpty": "71316862ce2d6827164b7b9bd59c5c74a47d34d4826135f0a739674a9fa3f027",
+        "agyPermissionFromScreen": "be962dd78a73296dbc59aeb3d4b71c58a86f5bc3d58e1e7780551ebed6986141",
+        "agyPermissionSteps": "9e7e37c883349bfba9f2a8948e8b5e6228fe951813a599dc43e40ce01becc7a4",
+        "formatAgyModelTarget": "2d109bd38aa613d489bd6a4747797db292b9f096a825d25d17f76911ade09159"
+      },
+      "constSha256": {
+        "AGY_FEED_TTL_MS": "6fea4a2ef13eae4d1fe707b717a6fd84ced1cd2b38de572d1569c8cf6ed36a28",
+        "RULE": "ee2eac76a87d8cdaca20f344b8eb906899b02e24af9d8c94d2959db81b89da14",
+        "OPTION": "453d299f5e42fe3f7ba4d6dfa48550c53a6d904fc4582edefe972275ae47615e",
+        "hash": "1d8706423ecbbb10e339400be2fb4d23608f495d5970e2708b39c1e9d781f297"
+      }
+    },
+    "agents/opencode.js": {
+      "from": "src/main/agents/opencode.mjs",
+      "kind": "functions",
+      "node": "crypto, fs e path: o plugin, os arquivos dele e a caixa de pedidos",
+      "consts": [
+        "IDLE_HIDE_MS"
+      ],
+      "functions": [
+        "pickOpencode"
+      ],
+      "originalSha256": "364d727660621e191aa20e748ed7a1522e66d22e7c1643b40830392a2ab2de85",
+      "copySha256": "8fc20e68e20fccf9b2b06cf163a654e9249d6141272e59bd08413bd819e75573",
+      "functionSha256": {
+        "pickOpencode": "85e98c024e952081aaf6b9327c4f352944beda0cb048d0fad9c57b7ecbcf95a9"
+      },
+      "constSha256": {
+        "IDLE_HIDE_MS": "206b5d98c9f936e072954a55ba853bee7b18ad6f29c5776aaffb99784d19b85b"
+      }
+    },
+    "agents/sessions.js": {
+      "from": "src/main/agents/sessions.mjs",
+      "kind": "file",
+      "patches": [
+        {
+          "find": "from '../pending.mjs'",
+          "replace": "from '../pending.js'"
+        }
+      ],
+      "originalSha256": "c573a71407c9fd1f84e9489d9a295a63fb858b04924999284e07e90805064b71",
+      "copySha256": "367362052f9af6bb7eef9ef540cc52b01a6c09bc4e9ba9412431ca84fce46be9"
+    },
+    "git.js": {
+      "from": "src/shared/git.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "0be32b41b59905190ebbb5206460bf005a1e1f007832a373f88e21161aba9353",
+      "copySha256": "2c1f7e8b68c0bb3c246a3444b06ad440d112014eb2ae0bb4389caca07310a545"
     }
   },
   "tests": {
@@ -260,6 +374,112 @@
       "patches": [],
       "originalSha256": "4a7acfe0e073456e80b20d48661d94c156c19534cea1d9eefbfee7a3407c799d",
       "copySha256": "f0e545f5848293e41193383bf537c4908fc55635f7b035b8492db3731bdcea9e"
+    },
+    "agents.test.mjs": {
+      "from": "src/main/agents/agents.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro (os leitores de disco, o plugin e o doutor ficam no Electron; os do novo estão em terminus-tests/agents-*.test.mjs)"
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { parseWinLocks, parseRollout, codexWindows, parseJsonl, parseSessionIndex, patchLines, patchFailed, addPatchLines } from '../../defaults/mods/terminus/lib/agents/codex.js';",
+        "import { describeCodexStatus } from '../../defaults/mods/terminus/lib/anthropic.js';",
+        "import { pickOpencode } from '../../defaults/mods/terminus/lib/agents/opencode.js';",
+        "import { codexSession, opencodeSession, opencodeRequest, codexSteps, codexQuestionOpen, codexMode, codexCost } from '../../defaults/mods/terminus/lib/agents/sessions.js';"
+      ],
+      "consts": [
+        "ID",
+        "meta",
+        "started",
+        "ctx",
+        "tokens",
+        "done",
+        "ask",
+        "answered",
+        "oc",
+        "PATCH"
+      ],
+      "only": [
+        "Codex no Windows: quem segura a trava vem do ajudante (Restart Manager)",
+        "Codex: trabalhando depois do task_started; parada depois do task_complete, com a última mensagem",
+        "Codex: request_user_input sem resposta é pergunta esperando; respondida, some",
+        "Codex: os limites viram a janela de 5 h e a da semana",
+        "Codex: o JSONL cortado no meio perde só a primeira linha; o título é o último thread_name",
+        "Codex: a sessão no formato do notch, com os limites dela e a pergunta do fim do turno",
+        "Codex: a janela cujo reset passou vale 0%",
+        "Codex: as teclas das respostas (provadas no codex-cli 0.153.4)",
+        "OpenCode: a pergunta vira cartão, e a resposta vira o pedido do plugin",
+        "OpenCode: permissão com três botões; texto final com pergunta vira resposta livre",
+        "OpenCode: por processo, a sessão mais recente e as que trabalham ou esperam",
+        "Codex: as linhas de um apply_patch (as marcas *** não contam)",
+        "Codex: só conta o patch que entrou; a saída pode vir num pedaço depois",
+        "Codex: o rollout diz o modo, o sandbox, os tokens da sessão e o último evento",
+        "Codex: o modo no idioma do chip (plano, auto, só leitura, manual, permissão total)",
+        "Codex: no lugar do dólar, os tokens; a duração da abertura ao último evento; as linhas dos patches",
+        "status do Codex: só as partes do Codex em status.openai.com"
+      ],
+      "originalSha256": "f1a7bc49da5072ff9884f5379e2ae224a9631c14fa2d74925a87bf5bf1ecf130",
+      "copySha256": "925047fc45dd1b9039a3ffa05f32b8489040334e8dc0efcbe81c0a561010c7f5",
+      "constSha256": {
+        "ID": "cb94456e2760da41f2a969489dae785586b89ae9f58d508d6f9c1ea6dfd656b9",
+        "meta": "d8dbab379978979efa7beb853b84fcce1ce4813f682c129571c163bb5207be8b",
+        "started": "5c87d4a4102ace615e15b2bafbad8e924fbf431bc40305e874d897a4bfc993f6",
+        "ctx": "90be4356527801198b2d35ee8152036b0d0b1a1304959c70ebb08983897a7e71",
+        "tokens": "effa0f5c64d1bdc4ee56921ea14b0ab9839f9c4d7ebaf3963c39a2dd94171d90",
+        "done": "5269b63c9e132430ff975c437536c58e335187cb9e670cf5f7bf4acc11fc2cd6",
+        "ask": "954c8f4d5d2eca303662a7c27132c21957afdfd964ecda6cd36dbe4f71e2828e",
+        "answered": "69ec95c7bc211ca9e25432dc543c67e144b337b246470f56cb35e74659b67717",
+        "oc": "de558d506930015b77852f4f7474a7f8ecb7f8d46de3aadae8956d723f023cf9",
+        "PATCH": "3f71ba48e475fc694c91d23475882775400f83a87ed89ed2a9a12579b1f93451"
+      }
+    },
+    "agy.test.mjs": {
+      "from": "src/main/agents/agy.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro (a troca no settings.json e o caminho da conversa, que usam fs e path, têm os testes do novo em terminus-tests/agents-*.test.mjs)"
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { agyLastTurn, agyPermissionFromScreen, agyPermissionSteps, agyPromptEmpty, agyState, agyWindows } from '../../defaults/mods/terminus/lib/agents/agy.js';",
+        "import { agyAccounts, agySession } from '../../defaults/mods/terminus/lib/agents/sessions.js';"
+      ],
+      "consts": [
+        "NOW",
+        "REAL",
+        "RULE",
+        "BANNER",
+        "FOOT",
+        "PERM"
+      ],
+      "only": [
+        "o fim da conversa do agy: a última resposta do modelo, e se há pedido sem resposta",
+        "o estado e a cota do plano, como a linha de status do agy manda",
+        "a cota como o agy manda: por família, a de 5 h, a da semana e a exclusiva do Argon (igual ao Fable)",
+        "a sessão do agy no retrato: parada com a pergunta no formato da skill, a pasta, o modelo e o contexto",
+        "a caixa do prompt do agy: vazia, com texto (quebrado em duas linhas) ou fora da tela",
+        "o pedido de permissão do agy na tela: o comando, as quatro opções inteiras e as teclas de cada uma"
+      ],
+      "originalSha256": "3559e5e315178ef4bd51f2e931e6406747cb4bbd15cb5eca755facc9f98832df",
+      "copySha256": "6c2718b6c3fc00ee6242098477d295f0d402412d39aa7e25f5135f99b666ca7b",
+      "constSha256": {
+        "NOW": "884d439bf3223f261af8bd8ec0bf3c5b29bd92d9d334305f5dddf08ad1114127",
+        "REAL": "dde73cfacf6a786ed93396cd2543ea626d63b9019b66b829ebd17e5de89558f7",
+        "RULE": "8b1f13ec6dbdc49483233373f4362f24a8b49f011d10944ba0ca5c9a1899f397",
+        "BANNER": "80ab9542f131f43ee4765f79124157a213bf4491cc90d1d5a3565d61d5ec6c61",
+        "FOOT": "43c1feaa45083ab65c312788eb0729373bffc656fe3ff66a0339398a487067df",
+        "PERM": "4ee32df4e14f872d5e2eb379df8859a7b50cb4734c39f7359949c26465477865"
+      }
+    },
+    "git.test.mjs": {
+      "from": "src/shared/git.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "4dc172c42d9ba2887b04a02d3d2fdc5c69e704d0a9bc1290dc67205171f0ff08",
+      "copySha256": "54a133b59829bd98242b1f1d8400bfd431ec0d4c8eca3a1d335fbccd733627a1"
     }
   }
 }

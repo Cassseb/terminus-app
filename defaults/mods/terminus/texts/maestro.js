@@ -1,11 +1,293 @@
 // Terminus: os textos do pacote G7 (o Maestro: a caixa e as propostas), em pt e en. A compilação troca
 // "__TERMINUS_LANGUAGE__" por "en" ou "pt-BR"; qualquer valor que não seja "en" vale como português.
-// Esqueleto do F1: o G7 preenche.
+// As frases em português são as do Terminus em Electron (0.2.56): o Assistant.tsx (a caixa, a resposta, o
+// histórico, as propostas) e o main.mjs (o `assistantAsk`, o `readyProposals`, o `runProposal`, o
+// `assistantProposal`). As do lib/assistant*.js (as regras puras, sem mudar) seguem em português nas duas línguas.
 const LANGUAGE = "__TERMINUS_LANGUAGE__";
 
-const pt = {};
+const WEEK_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+const WEEK_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const two = (n) => String(n).padStart(2, "0");
 
-const en = {};
+const pt = {
+  tag: "Maestro",
+  decimal: ",",
+  models: { haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", default: "o padrão" },
+
+  // ── por que o Maestro daqui não pergunta (a decisão D7 do dono) ──
+  why: {
+    mirror: "O Terminus (Electron) está aberto: o Maestro é o dele. Para não haver dois Maestros gastando, aqui você só lê as conversas dele — pergunte por lá.",
+    parked: "O Terminus (Electron) está fechado e este ainda não é o dono: o Maestro não roda. Aqui fica o último estado das conversas dele.",
+    loading: "O Maestro ainda não carregou.",
+    off: "O Maestro está desligado: ligue na aba Maestro.",
+  },
+  mirrorTitle: "O Maestro do Terminus (Electron)",
+  parkedTitle: "O Maestro está parado",
+  offTitle: "O Maestro está desligado",
+  openTab: "Abrir a aba Maestro",
+
+  // ── a linha de cima da caixa ──
+  state: {
+    live: "ligado",
+    busy: "lendo as sessões…",
+    off: "desligado",
+    mirror: "o do Terminus (Electron), só leitura",
+    parked: "parado",
+    loading: "carregando…",
+  },
+  spentToday: (money) => `hoje ${money}`,
+  waitingTip: (n) => `${n === 1 ? "1 proposta espera" : `${n} propostas esperam`} o seu clique`,
+
+  // ── a caixa ──
+  placeholder: "Fale com o Maestro… (Enter envia · Shift+Enter quebra a linha)",
+  placeholderRemind: 'Lembrete: "me lembre de responder a sessão do site às 15h"',
+  ask: "Perguntar",
+  thinking: "Pensando…",
+  wait: "o Maestro está lendo as sessões…",
+  history: (n) => `Histórico (${n})`,
+  historyTip: "As conversas com o Maestro",
+  onlyAnswer: "só a resposta",
+  onlyAnswerTip: "Só a resposta, com mais espaço: o resto some até o ×",
+  closeAnswer: "Fechar a resposta",
+  unpin: "Fechar (volta à caixa)",
+
+  // ── as propostas ──
+  proposedHead: "Proposto — nada acontece sem o seu clique:",
+  proposedDone: "O que foi proposto:",
+  proposedMirror: "O que ele propôs (lá, no Terminus (Electron)):",
+  doAll: "Fazer todas",
+  do: "Fazer",
+  doing: "Fazendo…",
+  drop: "Descartar esta proposta",
+  st: { done: "feito", dropped: "descartado", running: "fazendo…", invalid: "não vale" },
+
+  // ── a linha de baixo da resposta ──
+  metaRemind: "lembrete, sem modelo",
+  seconds: (n) => `${n} s`,
+
+  // ── os lembretes ──
+  reminderTitle: "Lembrete",
+  removeReminder: "Tirar o lembrete",
+  passed: " (passou)",
+
+  // ── o histórico ──
+  search: "Buscar nas conversas…",
+  count: (n, money) => `${n} ${n === 1 ? "conversa" : "conversas"} · ${money}`,
+  histEmpty: "Ainda nenhuma conversa.",
+  histNone: "Nenhuma conversa com esse texto.",
+  today: "Hoje",
+  yesterday: "Ontem",
+  day: (d) => `${WEEK_PT[d.getDay()]}, ${two(d.getDate())}/${two(d.getMonth() + 1)}`,
+  waitingTag: (n) => `${n} por fazer`,
+  doneTag: (n) => `${n} feita${n > 1 ? "s" : ""}`,
+  reuse: "Perguntar de novo",
+  reuseTip: "Pôr esta pergunta na caixa, para mandar de novo (ou mudar antes)",
+  openTip: "Ver a resposta",
+  closeTip: "Fechar",
+
+  // ── o que o serviço responde (o main.mjs do Electron) ──
+  err: {
+    empty: "escreva a pergunta",
+    remindOff: "os lembretes estão desligados (aba Maestro)",
+    busy: "o Maestro ainda está respondendo a pergunta anterior",
+    lost: "a cópia do Terminus que perguntava fechou no meio: pergunte de novo",
+    noClaude: "não achei o Claude Code nesta máquina",
+    gone: "a proposta não existe mais",
+    already: "já foi feita",
+    notValid: "esta proposta não vale mais",
+    mirrorDo: "quem faz as propostas dele é o Terminus (Electron)",
+    mirrorConfig: "os ajustes do Maestro são do Terminus (Electron) enquanto ele estiver aberto",
+    notChat: "o Maestro ainda não conversou: pergunte algo primeiro",
+  },
+  remindOk: (hhmm, tomorrow, text) => `Combinado: às ${hhmm}${tomorrow ? " de amanhã" : ""} eu te lembro de ${text}.`,
+  broken: "_(a proposta de ação veio num formato que o Terminus não leu — peça de novo)_",
+
+  // ── o "Fazer" (o runProposal do Electron) ──
+  run: {
+    notKillable: "não é um processo aberto por uma sessão (só esses se encerram por aqui)",
+    kill: (label, pid, gb, session) => `Encerrar ${label} (pid ${pid}, ${gb} GB) — aberto pela sessão “${session}”`,
+    answerTo: (name, label) => `Responder “${name}”: ${label}`,
+    nothingOpen: "não há nada aberto nessa sessão",
+    message: "na fila: o Terminus digita quando a sessão puder receber",
+    changed: "o que estava aberto nessa sessão mudou desde a proposta",
+    notSent: "a resposta não foi",
+    answered: "respondido",
+    noSession: "nenhuma sessão",
+    commandQueued: "na fila: roda quando a sessão parar",
+    actionSkipped: (list) => `na fila (de fora: ${list})`,
+    actionQueued: "na fila: troca quando a sessão parar",
+    triggerSaved: "gatilho salvo",
+    triggerOn: "gatilho ligado",
+    triggerOff: "gatilho desligado",
+    triggerDeleted: "gatilho apagado",
+    triggerOp: "a operação do gatilho é salvar, ligar, desligar ou apagar",
+    groupMissing: (ref) => `não achei o grupo ${ref}`,
+    groupSaved: (n) => (n ? `grupo salvo; o aviso vai a ${n} sessão(ões)` : "grupo salvo"),
+    groupCommand: "comando geral na fila do líder",
+    groupAnnounced: (n) => `aviso a ${n} sessão(ões)`,
+    groupDeleted: "grupo apagado",
+    groupOp: "a operação do grupo é salvar, comando, anunciar ou apagar",
+    reminderGone: "lembrete tirado",
+    reminderWhen: "não entendi a hora do lembrete",
+    reminderText: "falta o texto do lembrete",
+    reminderAt: (hhmm) => `lembrete às ${hhmm}`,
+    opened: "sessão aberta numa aba nova",
+    noFolder: "a pasta não existe",
+    notOpened: "não abriu",
+    otherAgent: "a sessão nova é do Claude Code (esta é de outro agente)",
+    canceled: "tirado da fila",
+    procGone: "esse processo não está mais aberto por uma sessão",
+    noMachine: "a leitura da máquina ainda não está ligada neste Terminus",
+    killed: (label, mb) => `encerrado: ${label} (${mb} MB)`,
+    keep: (why) => `a sessão está ${why}: não fecho no meio`,
+    outside: "esta sessão roda fora das abas do Terminus: feche no terminal dela",
+    closed: "fechada — reabre pelo Reabrir, na mesma conversa",
+    unknown: (acao) => `ação desconhecida: ${acao}`,
+  },
+  keepWhy: {
+    agent: "não é do Claude Code",
+    busy: "trabalhando",
+    waiting: "esperando você",
+    shells: "com shells em segundo plano",
+    fresh: "acabou de parar",
+  },
+};
+
+const en = {
+  tag: "Maestro",
+  decimal: ".",
+  models: { haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", default: "the default" },
+
+  why: {
+    mirror: "Terminus (Electron) is open: the Maestro is its own. So there are never two Maestros spending, here you only read its conversations — ask over there.",
+    parked: "Terminus (Electron) is closed and this one isn't in charge yet: the Maestro doesn't run. Its conversations are kept here as they were.",
+    loading: "The Maestro hasn't loaded yet.",
+    off: "The Maestro is off: turn it on in the Maestro tab.",
+  },
+  mirrorTitle: "The Maestro of Terminus (Electron)",
+  parkedTitle: "The Maestro is stopped",
+  offTitle: "The Maestro is off",
+  openTab: "Open the Maestro tab",
+
+  state: {
+    live: "on",
+    busy: "reading the sessions…",
+    off: "off",
+    mirror: "Terminus (Electron)'s, read only",
+    parked: "stopped",
+    loading: "loading…",
+  },
+  spentToday: (money) => `today ${money}`,
+  waitingTip: (n) => `${n === 1 ? "1 proposal waits" : `${n} proposals wait`} for your click`,
+
+  placeholder: "Talk to the Maestro… (Enter sends · Shift+Enter breaks the line)",
+  placeholderRemind: 'Reminder: "remind me to answer the site session at 15h"',
+  ask: "Ask",
+  thinking: "Thinking…",
+  wait: "the Maestro is reading the sessions…",
+  history: (n) => `History (${n})`,
+  historyTip: "Your conversations with the Maestro",
+  onlyAnswer: "answer only",
+  onlyAnswerTip: "Only the answer, with more room: the rest hides until the ×",
+  closeAnswer: "Close the answer",
+  unpin: "Close (back to the box)",
+
+  proposedHead: "Proposed — nothing happens without your click:",
+  proposedDone: "What was proposed:",
+  proposedMirror: "What it proposed (over there, in Terminus (Electron)):",
+  doAll: "Do all",
+  do: "Do",
+  doing: "Doing…",
+  drop: "Drop this proposal",
+  st: { done: "done", dropped: "dropped", running: "doing…", invalid: "not valid" },
+
+  metaRemind: "reminder, no model",
+  seconds: (n) => `${n} s`,
+
+  reminderTitle: "Reminder",
+  removeReminder: "Remove the reminder",
+  passed: " (past)",
+
+  search: "Search the conversations…",
+  count: (n, money) => `${n} ${n === 1 ? "conversation" : "conversations"} · ${money}`,
+  histEmpty: "No conversation yet.",
+  histNone: "No conversation with that text.",
+  today: "Today",
+  yesterday: "Yesterday",
+  day: (d) => `${WEEK_EN[d.getDay()]}, ${two(d.getMonth() + 1)}/${two(d.getDate())}`,
+  waitingTag: (n) => `${n} to do`,
+  doneTag: (n) => `${n} done`,
+  reuse: "Ask again",
+  reuseTip: "Put this question in the box, to send again (or change it first)",
+  openTip: "See the answer",
+  closeTip: "Close",
+
+  err: {
+    empty: "write the question",
+    remindOff: "reminders are off (Maestro tab)",
+    busy: "the Maestro is still answering the previous question",
+    lost: "the Terminus copy that was asking closed midway: ask again",
+    noClaude: "couldn't find Claude Code on this machine",
+    gone: "the proposal no longer exists",
+    already: "already done",
+    notValid: "this proposal is no longer valid",
+    mirrorDo: "its proposals are done by Terminus (Electron)",
+    mirrorConfig: "the Maestro settings belong to Terminus (Electron) while it is open",
+    notChat: "the Maestro hasn't talked yet: ask something first",
+  },
+  remindOk: (hhmm, tomorrow, text) => `Done: at ${hhmm}${tomorrow ? " tomorrow" : ""} I'll remind you to ${text}.`,
+  broken: "_(the proposed action came in a format Terminus couldn't read — ask again)_",
+
+  run: {
+    notKillable: "not a process opened by a session (only those can be ended here)",
+    kill: (label, pid, gb, session) => `End ${label} (pid ${pid}, ${gb} GB) — opened by session “${session}”`,
+    answerTo: (name, label) => `Answer “${name}”: ${label}`,
+    nothingOpen: "nothing is open in that session",
+    message: "queued: Terminus types it when the session can receive",
+    changed: "what was open in that session changed since the proposal",
+    notSent: "the answer didn't go",
+    answered: "answered",
+    noSession: "no session",
+    commandQueued: "queued: runs when the session stops",
+    actionSkipped: (list) => `queued (outside: ${list})`,
+    actionQueued: "queued: switches when the session stops",
+    triggerSaved: "trigger saved",
+    triggerOn: "trigger on",
+    triggerOff: "trigger off",
+    triggerDeleted: "trigger deleted",
+    triggerOp: "the trigger operation is salvar, ligar, desligar or apagar",
+    groupMissing: (ref) => `couldn't find group ${ref}`,
+    groupSaved: (n) => (n ? `group saved; the notice goes to ${n} session(s)` : "group saved"),
+    groupCommand: "general command queued for the leader",
+    groupAnnounced: (n) => `notice to ${n} session(s)`,
+    groupDeleted: "group deleted",
+    groupOp: "the group operation is salvar, comando, anunciar or apagar",
+    reminderGone: "reminder removed",
+    reminderWhen: "couldn't understand the reminder time",
+    reminderText: "the reminder text is missing",
+    reminderAt: (hhmm) => `reminder at ${hhmm}`,
+    opened: "session opened in a new tab",
+    noFolder: "the folder doesn't exist",
+    notOpened: "didn't open",
+    otherAgent: "the new session is Claude Code's (this one is another agent's)",
+    canceled: "removed from the queue",
+    procGone: "that process is no longer opened by a session",
+    noMachine: "the machine reading isn't on in this Terminus yet",
+    killed: (label, mb) => `ended: ${label} (${mb} MB)`,
+    keep: (why) => `the session is ${why}: not closing it midway`,
+    outside: "this session runs outside Terminus tabs: close it in its own terminal",
+    closed: "closed — reopens with Reopen, in the same conversation",
+    unknown: (acao) => `unknown action: ${acao}`,
+  },
+  keepWhy: {
+    agent: "not Claude Code",
+    busy: "working",
+    waiting: "waiting for you",
+    shells: "with background shells",
+    fresh: "just stopped",
+  },
+};
 
 export const IS_EN = LANGUAGE === "en";
 export const T = IS_EN ? en : pt;
+export const byLanguage = { pt, en };

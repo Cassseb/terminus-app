@@ -4,17 +4,24 @@
 // "manager" (a janela do gerenciador, manager.js) e "notch" (reservado: o do ramo notch).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, window, props, nextCommand } from "herdr";
+import { theme, window, props, nextCommand, shared, setShared } from "herdr";
 import { surfaceOf } from "./service.js";
 import { managerSurface } from "./manager.js";
+import { createLookStore, decorateSnap } from "./look.js";
+import { viewSwitch, settingsButton } from "./view/view-switch.js";
+import { panelMaestroBox, maestroPinned } from "./view/maestro-box.js";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
-import { start } from "./store.js";
+import { start, openManager } from "./store.js";
 import { T } from "./texts.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
 
 // Quanto tempo o aviso do rascunho fica à vista.
 const NOTICE_MS = 30_000;
+
+// Os ajustes do Terminus (look.js): o `terminus.look` do shared. O painel lê a cada quadro (o `setShared` de qualquer cópia
+// o repinta) e o seletor do cabeçalho grava direto.
+const lookStore = createLookStore({ shared, setShared });
 
 export default class Terminus extends View {
   init(_props, cx) {
@@ -53,11 +60,17 @@ export default class Terminus extends View {
     if (this.screen) return this.screen.render(cx);
     const t = theme();
     const bare = props()?.bare === true;
-    const snap = this.snap;
+    const look = lookStore.get();
+    // o retrato com as respostas prontas (view/card.js as lê de snap.quickReplies); sem mudança, o mesmo objeto
+    const snap = this.snap ? decorate(this, this.snap, look) : null;
     const now = Date.now();
     const totals = snap ? totalsLine(snap) : null;
     const banner = snap ? incidentBanner(t, snap) : null;
     const notice = this.notice ? noticeText(this.notice, snap) : null;
+    // com a caixa do Maestro em "só a resposta" (o dono a fixou), o painel esconde o resto, como o do Electron
+    const pinned = Boolean(snap?.maestro) && maestroPinned("mb-panel");
+    const showLimits = look.view !== "sessions" && !pinned;
+    const showSessions = look.view !== "limits" && !pinned;
     return v_flex().id("terminus").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
@@ -70,18 +83,37 @@ export default class Terminus extends View {
         ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().py(6).gap(4)
           .when(Boolean(banner), (el) => el.child(div().px(8).pb(4).child(banner)))
           .when(Boolean(notice), (el) => el.child(div().mx(8).mb(4).px(10).py(6).rounded(6).border_1().border_color(t.blocked).text_size(12).child(notice)))
-          .child(limitsView(t, snap, now))
-          .child(sessionsView(t, snap, now, this.actions))
+          .when(showLimits, (el) => el.child(limitsView(t, snap, now)))
+          .when(showSessions, (el) => el.child(sessionsView(t, snap, now, this.actions)))
+          .when(Boolean(snap.maestro), (el) => el.child(div().px(8).pt(4).child(panelMaestroBox(t, snap, now))))
         : div().flex_1().p(14).text_size(12).text_color(t.dim).child(T.loading))
-      .when(Boolean(totals), (el) => el.child(h_flex().flex_none().h(30).px(14).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5).text_color(t.muted)
-        .child(div().flex_1().min_w(0).truncate().child(totals.text))
-        .when(totals.add > 0 || totals.del > 0, (e) => e.child(div().text_color(t.ansi2).child(`+${totals.add}`)).child(div().text_color(t.ansi1).child(`−${totals.del}`)))));
+      .when(Boolean(snap), (el) => el.child(this.footer(t, look, totals)));
+  }
+
+  // O rodapé do Electron: à esquerda o seletor Tudo / Só os limites / Só as sessões, depois o total (só com Tudo; nos
+  // outros dois o rodapé fica só com ícones e o total vai na dica) e, à direita, os ajustes. Uma linha só, sem altura sobrando.
+  footer(t, look, totals) {
+    const compact = look.view !== "full";
+    return h_flex().id("terminus-foot").flex_none().h(36).px(10).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5).text_color(t.muted)
+      .child(viewSwitch(t, look.view, (view) => lookStore.update((s) => ({ ...s, view }))))
+      .child(div().id("terminus-totals").flex_1().min_w(0).truncate().when(Boolean(totals), (el) => el.tooltip(totals.text)).when(Boolean(totals) && !compact, (el) => el.child(totals.text)))
+      .when(Boolean(totals) && !compact && (totals.add > 0 || totals.del > 0), (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${totals.add}`)).child(div().flex_none().text_color(t.ansi1).child(`−${totals.del}`)))
+      .child(settingsButton(t, () => openManager("settings")));
   }
 
   // A cópia saiu (a janela fechou, o painel saiu do layout): o serviço passa o trabalho a outra na hora.
   async close() {
     (this.screen?.leave ?? this.leave)?.();
   }
+}
+
+// O retrato decorado com as respostas prontas, guardado enquanto o retrato e a lista forem os mesmos.
+function decorate(self, snap, look) {
+  const memo = self.decorated;
+  if (memo && memo.snap === snap && memo.list === look.quickReplies.join("\u0000")) return memo.out;
+  const out = decorateSnap(snap, look);
+  self.decorated = { snap, list: look.quickReplies.join("\u0000"), out };
+  return out;
 }
 
 // O aviso do rascunho que o Terminus guardou para responder e não conseguiu devolver igual.
