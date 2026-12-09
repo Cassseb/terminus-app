@@ -9,11 +9,14 @@
 //   paths { feeds, assistant, sessions, projects, claudeJson, claudeSettings, electronState, ledger }
 //   join(...parts), readText(path), readTail(path, bytes), fileInfo(path),
 //   listFiles(dir), listDir(dir), processes(pids), fetchJson(url), windows
+//   term?: { terminalOf(session), screen(address) } — a aba de cada sessão no Terminus (term.js)
 
 import { buildSnapshot, stampFeeds } from './lib/snapshot.js';
 import { registryFrom, pidReused } from './lib/local.js';
 import { describeStatus } from './lib/anthropic.js';
 import { detectPending, entriesFromTail } from './lib/pending.js';
+import { parseScreen } from './lib/screen.js';
+import { mergePending, afterAnswer } from './lib/answer.js';
 import { sha256 } from './lib/sha256.js';
 
 /** Quanto do fim do transcript se lê para a pendência (o mesmo do Electron). */
@@ -26,6 +29,8 @@ const ACCOUNT_EVERY_MS = 10_000;
 const ELECTRON_EVERY_MS = 2000;
 /** O livro-razão do Electron (o custo de cada sessão em fatias de 5 min): ele o grava a cada 15 s. */
 const LEDGER_EVERY_MS = 15_000;
+/** O Electron está aberto se gravou o livro-razão há menos disto (ele grava a cada 15 s). */
+const ELECTRON_ALIVE_MS = 60_000;
 const DEFAULT_MODE_EVERY_MS = 5 * 60_000;
 /** status.claude.com: a cada 30 s; vale 2 min no normal, 55 s com incidente, nunca mais de 30 min. */
 const STATUS_EVERY_MS = 30_000;
@@ -51,6 +56,8 @@ const parse = (text) => {
 };
 
 const normPath = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+/** A pendência que some sem a sessão trabalhar fica até 2 s (o Electron: "a pendência piscou"). */
+const MISSING_HOLD_MS = 2000;
 
 export function createStore(io) {
   /** nome do arquivo de feed → { size, mtime, feed } */
@@ -64,11 +71,22 @@ export function createStore(io) {
   const transcripts = new Map();
   /** caminho → { size, mtime, entries, mode } */
   const tails = new Map();
+  /** sessionId → a pendência pelo transcript */
   const pendingBy = new Map();
+  /** sessionId → a pendência que o cartão mostra (transcript + tela, depois da resposta) */
+  let shownBy = new Map();
+  /** sessionId → desde quando a pendência sumiu sem a sessão trabalhar */
+  const missingSince = new Map();
+  /** sessionId → { keys, until, typing }: a pergunta respondida (afterAnswer) */
+  const answeredBy = new Map();
+  /** sessionId → { pid, cwd } da sessão viva, para achar a aba dela */
+  const sessionInfo = new Map();
   const stateBy = new Map();
   const modeBy = new Map();
   let electron = { at: -Infinity, mtime: null, state: null };
   let ledger = { at: -Infinity, mtime: null, value: null };
+  /** Quando o Electron gravou o livro-razão pela última vez (o arquivo, lido ou não). */
+  let ledgerWrittenAt = null;
   let account = { at: -Infinity, mtime: null, id: null, name: null };
   let defaultMode = { at: -Infinity, value: null };
   let status = { askedAt: -Infinity, checkedAt: 0, value: null };
@@ -193,6 +211,7 @@ export function createStore(io) {
     ledger.at = now;
     const info = await io.fileInfo(io.paths.ledger);
     if (!info) return (ledger.value = null);
+    ledgerWrittenAt = info.mtime;
     if (info.mtime !== ledger.mtime) {
       const buckets = parse(await io.readText(io.paths.ledger))?.buckets;
       if (buckets && typeof buckets === 'object') ledger = { at: now, mtime: info.mtime, value: { buckets, ready: true } };
@@ -231,11 +250,57 @@ export function createStore(io) {
       .catch(() => {});
   }
 
+  /**
+   * O que o cartão mostra: a pendência do transcript e, esperando você, a da tela da aba (que diz
+   * o que está sendo perguntado AGORA) — a mesma conta do Electron (main.mjs, rebuild).
+   */
+  async function refreshShown(sessions, now) {
+    const where = {};
+    const next = new Map();
+    sessionInfo.clear();
+    for (const r of sessions) {
+      if (!r.alive || !r.sessionId) continue;
+      const id = r.sessionId;
+      sessionInfo.set(id, { pid: r.pid, cwd: r.cwd });
+      const address = io.term ? io.term.terminalOf(r) : null;
+      where[id] = { terminal: address, canAnswer: Boolean(address) };
+      const state = r.status === 'busy' || r.status === 'waiting' ? r.status : 'idle';
+      let result = pendingBy.get(id) ?? null;
+      if (state === 'busy' && !result?.held) result = null;
+      const wantsScreen = state !== 'busy' && (state === 'waiting' || result?.kind === 'reply');
+      let onScreen = null;
+      if (wantsScreen && address) {
+        const lines = await io.term.screen(address);
+        onScreen = Array.isArray(lines) ? parseScreen(lines) : null;
+        if (onScreen) result = mergePending(onScreen, result);
+      }
+      const answered = answeredBy.get(id) ?? null;
+      if (answered && !answered.typing && now >= answered.until) answeredBy.delete(id);
+      else if (answered) result = afterAnswer({ previous: shownBy.get(id) ?? null, result, onScreen, answered, now });
+      if (result) {
+        missingSince.delete(id);
+        next.set(id, { ...result, waitingFor: r.waitingFor ?? null });
+      } else {
+        const prev = shownBy.get(id);
+        const since = missingSince.get(id) ?? now;
+        if (prev && state !== 'busy' && !answered && now - since < MISSING_HOLD_MS) {
+          missingSince.set(id, since);
+          next.set(id, prev);
+        } else missingSince.delete(id);
+      }
+    }
+    for (const id of [...answeredBy.keys()]) if (!sessionInfo.has(id)) answeredBy.delete(id);
+    for (const id of [...missingSince.keys()]) if (!sessionInfo.has(id)) missingSince.delete(id);
+    shownBy = next;
+    return where;
+  }
+
   async function tick(now = Date.now()) {
     const feedsRaw = await readFeeds();
     const feeds = stampFeeds(feedsRaw, feedChanges);
     const sessions = await sessionsOf(await readRegistry(), now);
     await refreshTranscripts(sessions, feeds);
+    const where = await refreshShown(sessions, now);
     const state = await readElectron(now);
     const acct = await readAccount(now);
     const fallbackMode = await readDefaultMode(now);
@@ -255,17 +320,29 @@ export function createStore(io) {
       pinnedId: null,
       previousFocusId,
       ledger: book,
-      pending: Object.fromEntries(pendingBy),
-      where: {},
+      pending: Object.fromEntries(shownBy),
+      where,
       modes,
       history: state?.limitHistory?.[acct.id ?? '-'] ?? null,
       extraSessions: [],
     });
+    // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto)
+    snap.electronAlive = ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS;
     const nicknames = state?.nicknames ?? {};
     for (const s of snap.sessions ?? []) if (typeof nicknames[s.id] === 'string' && nicknames[s.id]) s.name = nicknames[s.id];
     previousFocusId = snap.focus?.id ?? null;
     return snap;
   }
 
-  return { tick };
+  return {
+    tick,
+    /** A pendência que o cartão mostra agora (a que a resposta tem de casar). */
+    shown: (id) => shownBy.get(id) ?? null,
+    /** A pendência pelo transcript (síncrona: a conferência do answerPending a lê assim). */
+    transcriptPending: (id) => pendingBy.get(id) ?? null,
+    /** O pid e a pasta da sessão viva. */
+    session: (id) => sessionInfo.get(id) ?? null,
+    /** Marca a pergunta respondida (typing: digitando ainda); null tira a marca. */
+    answered: (id, mark) => (mark ? answeredBy.set(id, mark) : answeredBy.delete(id)),
+  };
 }

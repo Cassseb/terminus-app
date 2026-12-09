@@ -5,6 +5,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { T } from "../texts.js";
 import { fmtUsd, ctxTier, splitModelLabel } from "../lib/format.js";
 import { tierColor, chip, stateDot, stateColor, bar, ago, span, section } from "./parts.js";
+import { pendingCard, pruneCards } from "./card.js";
 
 // O que a sessão está fazendo, em palavras (o Claude Code diz "input needed" por dentro; aqui vale o que a pessoa tem a fazer).
 function stateText(s, now) {
@@ -21,7 +22,7 @@ function stateText(s, now) {
 
 const cut = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s ?? "");
 
-// A pergunta ou o pedido que está esperando você.
+// A pergunta ou o pedido que está esperando você, numa linha (o cartão de view/card.js mostra tudo).
 function pendingText(p) {
   switch (p.kind) {
     case "permission":
@@ -82,7 +83,6 @@ function row(t, s, now) {
   const since = s.since ? ago(s.since, now) : "";
   const pct = s.ctx?.pct;
   const tier = ctxTier(pct);
-  const pend = s.pending ? cut(pendingText(s.pending), 150) : "";
   const waiting = s.state === "waiting" || Boolean(s.pending);
   return v_flex().id(`session-${s.id}`).gap(5).px(10).py(8).rounded(8)
     .when(waiting, (el) => el.bg(t.blocked + "14"))
@@ -100,8 +100,19 @@ function row(t, s, now) {
         .child(div().w(56).child(bar(t, pct, tierColor(t, tier), 3)))
         .child(div().text_size(11.5).text_color(tierColor(t, tier)).child(`${Math.round(pct)}%`))))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(s.dirName ?? ""))
-      .when(Boolean(s.git), (el) => el.child(gitBits(t, s.git))))
-    .when(Boolean(pend), (el) => el.child(div().ml(16).px(8).py(5).rounded(6).bg(t.blocked + "1f").text_size(11.5).text_color(t.foreground).child(pend)));
+      .when(Boolean(s.git), (el) => el.child(gitBits(t, s.git))));
+}
+
+// O cartão de resposta, logo abaixo da linha da sessão. Se o cartão quebrar, cai no resumo de uma
+// linha da pendência (a coluna das sessões não pode sumir por causa dele).
+function pendingBox(t, s, snap, actions) {
+  const wrap = (el) => div().px(10).pb(4).child(el);
+  try {
+    return wrap(pendingCard(t, s, snap, actions));
+  } catch (e) {
+    console.log(`terminus: cartão de ${s.id} falhou: ${e?.message ?? e}`);
+    return wrap(div().ml(16).px(8).py(5).rounded(6).bg(t.blocked + "1f").text_size(11.5).text_color(t.foreground).child(cut(pendingText(s.pending), 150)));
+  }
 }
 
 function counts(t, c) {
@@ -112,8 +123,16 @@ function counts(t, c) {
   return parts.length ? h_flex().gap(8).text_size(11).children(parts) : null;
 }
 
-export function sessionsView(t, snap, now) {
+/**
+ * @param {object} t as cores (theme())
+ * @param {object} snap o retrato
+ * @param {number} now
+ * @param {{ answer?: (sessionId: string, answer: object) => Promise<{ ok?: boolean, error?: string }> }} [actions]
+ *   `answer` digita a resposta no terminal da sessão; sem ele os cartões só mostram a pergunta.
+ */
+export function sessionsView(t, snap, now, actions) {
   const list = snap.sessions ?? [];
+  pruneCards(snap); // quem deixou de ter pendência larga o estado do cartão
   const box = v_flex().gap(2).px(4).pb(6).flex_none()
     .child(div().px(4).child(section(t, T.sessions, counts(t, snap.counts))));
   if (!list.length) {
@@ -121,7 +140,10 @@ export function sessionsView(t, snap, now) {
       .child(div().text_size(13).text_color(t.muted).child(T.noSessions))
       .child(div().text_size(11.5).text_color(t.dim).text_center().child(T.noSessionsHint)));
   }
-  for (const s of list) box.child(row(t, s, now));
+  for (const s of list) {
+    box.child(row(t, s, now));
+    if (s.pending) box.child(pendingBox(t, s, snap, actions));
+  }
   return box;
 }
 

@@ -109,3 +109,44 @@ test('o id da conta é o mesmo do Terminus em Electron: sha256(uuid) com 16 díg
   assert.equal(snap.account, 'Pessoa');
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('na aba do Terminus: a pergunta da tela vira a pendência, e a resposta não a traz de volta', async () => {
+  const { root, p } = world();
+  const now = Date.now();
+  session(p, { pid: 101, id: 'perm', status: 'waiting', name: 'app', statusUpdatedAt: now - 10e3 });
+  session(p, { pid: 202, id: 'fora', status: 'waiting', name: 'outra', statusUpdatedAt: now - 10e3 });
+  feed(p, 'perm', now);
+  feed(p, 'fora', now);
+  const sep = '─'.repeat(60);
+  // a permissão de escrever um arquivo, como o Claude Code a desenha (screen.test do Electron)
+  let screen = [
+    '● Write(teste-perm.txt)',
+    sep,
+    ' Create file',
+    ' teste-perm.txt',
+    ' Do you want to create teste-perm.txt?',
+    ' ❯ 1. Yes',
+    '   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session',
+    '   3. No',
+    ' Esc to cancel · Tab to amend',
+  ];
+  const io = nodeIo(p, { alive: () => true });
+  io.term = {
+    terminalOf: (s) => (s.pid === 101 ? 't7' : null),
+    screen: async (address) => (address === 't7' ? screen : null),
+  };
+  const store = createStore(io);
+  let snap = await store.tick(now);
+  const s = snap.sessions.find((x) => x.id === 'perm');
+  assert.equal(s.pending?.kind, 'permission');
+  assert.equal(s.pending?.source, 'screen');
+  assert.deepEqual(s.where, { terminal: 't7', canAnswer: true });
+  assert.deepEqual(snap.sessions.find((x) => x.id === 'fora').where, { terminal: null, canAnswer: false }, 'fora do Terminus não se responde por aqui');
+  assert.equal(store.shown('perm')?.key, s.pending.key);
+  // respondida: a tela já não mostra a pergunta, e ela não volta
+  store.answered('perm', { keys: [s.pending.key], until: now + 15e3, typing: false });
+  screen = ['❯ ', sep];
+  snap = await store.tick(now + 2000);
+  assert.equal(snap.sessions.find((x) => x.id === 'perm').pending, null);
+  fs.rmSync(root, { recursive: true, force: true });
+});

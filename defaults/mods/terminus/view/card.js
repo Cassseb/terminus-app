@@ -1,0 +1,610 @@
+// O cartão de resposta: quando uma sessão espera você (pergunta, permissão, plano, revisão ou o
+// "Perguntas para você" do fim do turno), o cartão mostra o que o Claude pede e as respostas
+// possíveis; responder digita no terminal da sessão (actions.answer → lib/answer.js).
+// É o PendingCard.tsx do Terminus em Electron, com as mesmas respostas: os objetos que ele manda
+// saem de card-answer.js, que roda no Node para o teste.
+//
+// FICAM PARA DEPOIS (não estão nesta versão): anexos e imagem colada (Attach.tsx), "Levar ao
+// líder" (LeaderDecides), rascunhos guardados entre aberturas (drafts.ts), o copiar, a nota do
+// Maestro (AssistNote), "Ir ao terminal" e o pager/esconder entre vários cartões.
+//
+// Estado: o cartão é uma função chamada pelo render da coluna das sessões, e as caixas de texto
+// (InputState) não podem nascer dentro do render. Então o estado de cada sessão fica aqui no
+// módulo, e a caixa nasce num evento: ao apontar o mouse no cartão (on_hover) ou ao clicar nela.
+// Até lá, o que aparece é uma caixa de mentira com o mesmo jeito.
+import { div } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
+import { settings } from "herdr";
+import { T } from "../texts.js";
+import * as A from "./card-answer.js";
+
+// ── O estado de cada sessão ────────────────────────────────────────────────
+const states = new Map(); // id da sessão → estado
+// Caixas que saíram da tela: só se liberam num evento (release fora do render não é garantido).
+const graveyard = [];
+
+function sweep() {
+  while (graveyard.length) {
+    try {
+      graveyard.pop().release();
+    } catch {
+      // já liberada
+    }
+  }
+}
+
+function bury(st) {
+  for (const input of st.inputs.values()) graveyard.push(input);
+  st.inputs = new Map();
+}
+
+// Pergunta nova (ou a próxima de várias) recomeça do zero; `seq` (o que se aprendeu da
+// sequência de perguntas da sessão) fica.
+function reset(st, key) {
+  bury(st);
+  st.key = key;
+  st.status = { kind: "idle" };
+  st.text = {}; // o texto de cada caixa, pelo nome
+  st.checks = null; // pergunta da tela, múltipla escolha
+  st.picked = null; // perguntas do transcript: a resposta de cada uma
+  st.mchecks = new Set(); // reply de uma pergunta só, múltipla escolha
+  st.saidAll = false;
+}
+
+function stateFor(s, p) {
+  let st = states.get(s.id);
+  if (!st) {
+    st = { seq: A.newSeq(), inputs: new Map(), makers: new Map(), submits: new Map() };
+    reset(st, p.key);
+    states.set(s.id, st);
+  } else if (st.key !== p.key) reset(st, p.key);
+  // refeitos a cada render, com o que o render de agora sabe
+  st.makers = new Map();
+  st.submits = new Map();
+  return st;
+}
+
+/** Quem deixou de ter pendência larga o estado (e as caixas). Chamada pelo render da coluna. */
+export function pruneCards(snap) {
+  const alive = new Set((snap.sessions ?? []).filter((s) => s.pending).map((s) => s.id));
+  for (const [id, st] of states) {
+    if (alive.has(id)) continue;
+    bury(st);
+    states.delete(id);
+  }
+}
+
+// ── Peças ──────────────────────────────────────────────────────────────────
+// Markdown nativo (negrito, código, listas) para o que o Claude escreveu.
+const md = (ctx, name, text, size = 12.5, color) =>
+  div().w_full().min_w(0).text_size(size).text_color(color ?? ctx.t.foreground)
+    .child(TextView.markdown(`c-${ctx.sid}-${name}`, String(text ?? "")).raw_html(false).selectable(true));
+
+const dim = (ctx, text, size = 11) => div().text_size(size).text_color(ctx.t.dim).child(text);
+
+// Um link pequeno (só texto) que serve mesmo com o cartão só de leitura.
+const linkish = (ctx, id, label, onClick) =>
+  div().id(`c-${ctx.sid}-${id}`).text_size(11).text_color(ctx.t.accent).cursor_pointer().hover((e) => e.opacity(0.8))
+    .on_click((_e, cx) => onClick(cx)).child(label);
+
+/** Botão: apagado enquanto envia (ou quando a sessão não responde por aqui, quando nem aparece). */
+function button(ctx, id, label, onClick, { primary = false, disabled = false, tip } = {}) {
+  if (!ctx.interactive) return null;
+  const t = ctx.t;
+  const on = ctx.live && !disabled;
+  const el = h_flex().id(`c-${ctx.sid}-${id}`).px(10).py(5).rounded(6).border_1().items_center().flex_none().text_size(12).font_medium()
+    .border_color(primary && on ? t.solid : t.input).bg(primary && on ? t.solid : t.raised)
+    .text_color(primary && on ? t.solid_foreground : t.foreground).child(label);
+  if (!on) return el.opacity(0.45);
+  return el.cursor_pointer().hover((e) => e.opacity(0.88)).when(Boolean(tip), (e) => e.tooltip(tip)).on_click((_e, cx) => onClick(cx));
+}
+
+const buttonRow = (...kids) => h_flex().gap(6).flex_wrap().items_center().children(kids.filter(Boolean));
+
+/**
+ * As opções, uma embaixo da outra. Com `checks`, viram caixas de marcar (múltipla escolha).
+ * Só de leitura (a sessão não responde por aqui) ou enviando, não respondem ao clique.
+ */
+function optionList(ctx, idp, options, { picked, checks, onPick }) {
+  const t = ctx.t;
+  return v_flex().gap(4).children(options.map((o, i) => {
+    const rec = A.isRecommended(o.label);
+    const on = checks ? checks.has(i) : picked === i;
+    const badge = checks
+      ? div().size(14).flex_none().rounded(3).border_1().border_color(on ? t.accent : t.input).bg(on ? t.accent : t.background)
+        .text_size(10).text_color(t.accent_foreground).text_center().child(on ? "✓" : "")
+      : div().w(16).flex_none().text_size(11).text_color(on ? t.accent : t.dim).child(String(i + 1));
+    const row = h_flex().id(`c-${ctx.sid}-${idp}-${i}`).gap(8).items_start().px(8).py(6).rounded(6).border_1()
+      .border_color(on ? t.accent : t.border).bg(on ? t.accent + "22" : t.raised)
+      .child(badge)
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(h_flex().gap(6).items_center().flex_wrap()
+          .child(div().text_size(12.5).text_color(t.foreground).child(A.stripRecommended(o.label)))
+          .when(rec, (e) => e.child(div().px(4).rounded(3).bg(t.accent + "22").text_size(9.5).text_color(t.accent).child(T.card.recommended))))
+        .when(Boolean(o.description), (e) => e.child(div().text_size(11).text_color(t.dim).child(o.description))));
+    if (!ctx.interactive) return row;
+    if (!ctx.live) return row.opacity(0.5);
+    return row.cursor_pointer().hover((e) => e.bg(t.hover)).on_click((_e, cx) => onPick(i, cx));
+  }));
+}
+
+/** O que o Claude disse antes de perguntar — é o que explica a decisão. */
+function said(ctx, text, name = "said") {
+  if (!text) return null;
+  const cut = A.tailParas(text, 1600);
+  const st = ctx.st;
+  return v_flex().gap(4).pl(8).border_l(2).border_color(ctx.t.border)
+    .when(cut.trimmed, (e) => e.child(linkish(ctx, `${name}-more`, st.saidAll ? T.card.showEnd : T.card.showAll, (cx) => {
+      st.saidAll = !st.saidAll;
+      cx.notify();
+    })))
+    .child(md(ctx, name, st.saidAll ? text : cut.text, 12, ctx.t.muted));
+}
+
+/**
+ * Uma caixa de texto de uma linha (Enter envia). A caixa de verdade (InputState) nasce num
+ * evento; enquanto não nasceu, desenha-se uma de mentira que mostra o texto de `st.text`.
+ */
+function field(ctx, name, placeholder, onSubmit) {
+  const { t, st } = ctx;
+  st.submits.set(name, onSubmit);
+  const make = (cx, focus) => {
+    sweep();
+    let input = st.inputs.get(name);
+    if (!input) {
+      input = InputState.new({ placeholder, value: st.text[name] ?? "" });
+      input.on("change", (_e, cx) => {
+        st.text[name] = input.value();
+        cx.notify();
+      });
+      input.on("submit", (_e, cx) => st.submits.get(name)?.(cx));
+      st.inputs.set(name, input);
+      cx.notify();
+    }
+    if (focus) {
+      input.focus();
+      // o primeiro foco, antes de a caixa estar na tela, pode não pegar
+      cx.timer.after(80, () => input.focus());
+    }
+  };
+  st.makers.set(name, make);
+  const input = st.inputs.get(name);
+  if (input) {
+    return Input.new(input).flex_1().min_w(0).h(30).px(8).rounded(6).border_1().border_color(t.input).bg(t.background).text_size(12).text_color(t.foreground);
+  }
+  const shown = st.text[name];
+  return h_flex().id(`c-${ctx.sid}-f-${name}`).flex_1().min_w(0).h(30).px(8).items_center().rounded(6).border_1().border_color(t.input).bg(t.background)
+    .text_size(12).text_color(shown ? t.foreground : t.dim).cursor_pointer()
+    .on_click((_e, cx) => make(cx, true))
+    .child(div().min_w(0).truncate().child(shown || placeholder));
+}
+
+/** A caixa com o botão de enviar ao lado. `onSend(texto, cx)` só roda com texto. */
+function textRow(ctx, name, placeholder, onSend, label = T.card.send) {
+  if (!ctx.interactive) return null;
+  const submit = (cx) => {
+    const v = (ctx.st.text[name] ?? "").trim();
+    if (v && ctx.live) onSend(v, cx);
+  };
+  const hint = `${placeholder} (${T.card.enterSends})`;
+  return h_flex().gap(6).items_center()
+    .child(field(ctx, name, hint, submit))
+    .child(button(ctx, `${name}-go`, label, submit, { disabled: !(ctx.st.text[name] ?? "").trim() }));
+}
+
+const chip = (ctx, text, color) =>
+  div().px(5).py(1).rounded(4).border_1().border_color(ctx.t.border).text_size(10).text_color(color ?? ctx.t.muted).flex_none().child(text);
+
+// ── Pergunta que só a tela conhece (uma por vez) ───────────────────────────
+function screenQuestion(ctx) {
+  const { t, st, p } = ctx;
+  if (!st.checks) st.checks = new Set(p.options.flatMap((o, i) => (o.checked ? [i] : [])));
+  const { qtabs, active, allDone } = A.screenStep(p, st.seq);
+  const answerOf = (i) => (st.seq.q[i] ? A.recall(st.seq, st.seq.q[i]) : undefined);
+  const go = (nav, cx) => ctx.send(cx, A.answerNav(p.key, nav));
+
+  // as etapas, clicáveis: ir a uma manda ← ou → ao terminal (sem responder nada)
+  let tabs = null;
+  if (qtabs.length === 1) tabs = chip(ctx, qtabs[0].label);
+  else if (qtabs.length > 1) {
+    tabs = h_flex().gap(4).flex_wrap().items_center().children([
+      ...qtabs.map((tab, i) => {
+        const ans = answerOf(i);
+        const canGo = active >= 0 && i !== active && ctx.live && ctx.interactive;
+        const el = h_flex().id(`c-${ctx.sid}-tab-${i}`).gap(4).px(6).py(2).rounded(4).border_1().items_center().text_size(10.5)
+          .border_color(i === active ? t.accent : t.border).text_color(i === active ? t.foreground : t.muted)
+          .child(tab.done ? "✓" : String(i + 1))
+          .child(div().max_w(120).truncate().child(tab.label))
+          .when(Boolean(ans), (e) => e.child(div().max_w(100).truncate().text_color(t.dim).child(ans)));
+        return canGo ? el.cursor_pointer().hover((e) => e.bg(t.hover)).on_click((_e, cx) => go(i - active, cx)) : el;
+      }),
+      dim(ctx, active >= 0 ? T.card.questionOf(active + 1, qtabs.length) : T.card.questions(qtabs.length), 10.5),
+    ]);
+  }
+
+  const chosen = p.chosen != null ? p.options[p.chosen] : null;
+  const pick = (i, cx) => {
+    st.seq.a[p.question] = p.options[i]?.label ?? "";
+    ctx.send(cx, A.answerOption(p.key, i));
+  };
+  const toggle = (i, cx) => {
+    st.checks = A.toggled(st.checks, i);
+    cx.notify();
+  };
+
+  return v_flex().gap(8)
+    .when(p.context, (e) => e.child(said(ctx, p.context)))
+    .child(v_flex().gap(6)
+      .when(tabs, (e) => e.child(tabs))
+      .when(p.multiSelect, (e) => e.child(dim(ctx, T.card.checkAny)))
+      .child(div().text_size(13).font_medium().text_color(t.foreground).child(p.question))
+      .when(Boolean(chosen), (e) => e.child(div().text_size(11).text_color(t.muted).child(`✓ ${T.card.yourAnswer} ${chosen.label} — ${T.card.changeIt}`)))
+      .child(p.multiSelect
+        ? optionList(ctx, "o", p.options, { checks: st.checks, onPick: toggle })
+        : optionList(ctx, "o", p.options, { picked: p.chosen ?? null, onPick: pick })))
+    .when(p.multiSelect && ctx.interactive, (e) => e.child(h_flex().gap(8).items_center()
+      .child(div().flex_1().text_size(11).text_color(t.dim).child(T.card.checked(st.checks.size)))
+      .child(button(ctx, "follow", T.card.follow, (cx) => ctx.send(cx, A.answerOptions(p.key, st.checks)), { primary: true, disabled: !st.checks.size }))))
+    // "Outra resposta" com o botão de enviar
+    .when(!p.multiSelect && Boolean(p.customIndex) && ctx.interactive, (e) => e.child(textRow(ctx, "other", T.card.typeOther, (text, cx) => {
+      st.seq.a[p.question] = text;
+      ctx.send(cx, A.answerText(p.key, text));
+    })))
+    // ir e voltar
+    .when(qtabs.length > 1 && ctx.interactive, (e) => e.child(buttonRow(
+      button(ctx, "prev", T.card.prev, (cx) => go(-1, cx), { disabled: active === 0 || (active < 0 && !qtabs.some((x) => x.done)) }),
+      allDone && active >= 0
+        ? button(ctx, "next", T.card.reviewSend, (cx) => go(qtabs.length - active, cx))
+        : button(ctx, "next", T.card.next, (cx) => go(1, cx), { disabled: active >= 0 && active >= qtabs.length - 1 }))));
+}
+
+// ── Todas as perguntas de uma chamada (transcript, ou transcript + tela) ───
+function questions(ctx) {
+  const { t, st, p } = ctx;
+  const merged = p.source === "merged" ? p : null;
+  const qs = p.questions;
+  if (!st.picked || st.picked.length !== qs.length) st.picked = qs.map(() => null);
+  // perguntas que o terminal já passou (respondidas lá) não pedem resposta aqui
+  const doneInTerminal = (i) => Boolean(merged) && i < merged.current;
+  const single = qs.length === 1 && !qs[0].multiSelect;
+  const needed = qs.map((_, i) => !doneInTerminal(i));
+  const complete = qs.every((_, i) => !needed[i] || st.picked[i]);
+  const answered = st.picked.filter((x, i) => x && needed[i]).length;
+  const neededCount = needed.filter(Boolean).length;
+  const set = (qi, a, cx) => {
+    if (single && a) return ctx.send(cx, A.answerList(p.key, [a]));
+    st.picked[qi] = a;
+    cx.notify();
+  };
+
+  const block = (q, qi) => {
+    const done = doneInTerminal(qi);
+    const now = Boolean(merged) && qi === merged.current;
+    const picked = st.picked[qi];
+    const checks = picked && "options" in picked ? new Set(picked.options) : new Set();
+    const pickedOption = picked && "option" in picked ? picked.option : null;
+    return v_flex().gap(6).p(8).rounded(6).border_1().border_color(t.border).when(done, (e) => e.opacity(0.7))
+      .child(h_flex().gap(6).flex_wrap().items_center()
+        .when(Boolean(q.header), (e) => e.child(chip(ctx, q.header)))
+        .when(qs.length > 1, (e) => e.child(dim(ctx, T.card.ofTotal(qi + 1, qs.length), 10.5)))
+        .when(q.multiSelect && !done, (e) => e.child(dim(ctx, T.card.checkAny, 10.5)))
+        .when(now, (e) => e.child(div().text_size(10.5).text_color(t.accent).child(T.card.nowInTerminal)))
+        .when(done, (e) => e.child(div().text_size(10.5).text_color(t.ansi2).child(`✓ ${T.card.doneInTerminal}`)))
+        .when(done && Boolean(merged) && ctx.live && ctx.interactive, (e) => e.child(linkish(ctx, `go-${qi}`, T.card.seeOrChange, (cx) => ctx.send(cx, A.answerNav(p.key, qi - merged.current))))))
+      .child(div().text_size(13).font_medium().text_color(t.foreground).child(q.question))
+      .when(!done, (e) => e
+        .child(q.multiSelect
+          ? optionList(ctx, `q${qi}`, q.options, {
+            checks,
+            onPick: (i, cx) => {
+              const next = A.toggled(checks, i);
+              set(qi, next.size ? { options: A.sortedNumbers(next) } : null, cx);
+            },
+          })
+          : optionList(ctx, `q${qi}`, q.options, { picked: pickedOption, onPick: (option, cx) => set(qi, { option }, cx) }))
+        .when(picked && "text" in picked, (x) => x.child(div().text_size(11).text_color(t.muted).child(`✓ ${T.card.yourAnswer} ${picked.text}`)))
+        .when(!q.multiSelect && ctx.interactive, (x) => x.child(textRow(ctx, `q${qi}`, T.card.typeOther, (text, cx) => set(qi, { text }, cx)))));
+  };
+
+  return v_flex().gap(8)
+    .when(p.context ?? merged?.context, (e) => e.child(said(ctx, p.context ?? merged?.context)))
+    .children(qs.map(block))
+    .when(!single && ctx.interactive, (e) => e.child(h_flex().gap(8).items_center()
+      .child(div().flex_1().text_size(11).text_color(t.dim).child(T.card.answeredCount(answered, neededCount)))
+      .child(button(ctx, "send", neededCount > 1 ? T.card.sendAnswers : T.card.follow, (cx) => ctx.send(cx, A.answerList(p.key, st.picked)), { primary: true, disabled: !complete }))));
+}
+
+// ── Revisão das respostas ──────────────────────────────────────────────────
+function review(ctx) {
+  const { t, st, p } = ctx;
+  A.learnReview(p, st.seq);
+  // a revisão é a etapa depois da última pergunta: voltar k etapas leva à pergunta k
+  const n = p.answers.length;
+  return v_flex().gap(8)
+    .child(div().text_size(13).font_medium().text_color(t.foreground).child(T.card.reviewTitle))
+    .children(p.answers.map((a, i) => v_flex().gap(2).px(8).py(6).rounded(6).bg(t.raised)
+      .child(h_flex().gap(8).items_start()
+        .child(div().flex_1().min_w(0).text_size(12).text_color(t.foreground).child(a.question))
+        .when(ctx.live && ctx.interactive, (e) => e.child(linkish(ctx, `chg-${i}`, T.card.change, (cx) => ctx.send(cx, A.answerNav(p.key, i - n))))))
+      // a resposta que rolou para fora da tela: a que se deu pelo cartão
+      .child(div().text_size(11.5).text_color(t.muted).child(`→ ${a.answer ?? A.recall(st.seq, a.question) ?? T.card.answeredElsewhere}`))))
+    .when(ctx.interactive, (e) => e.child(buttonRow(...p.options.map((o, i) =>
+      button(ctx, `rv-${i}`, /^submit/i.test(o.label) ? T.card.submit : /^cancel/i.test(o.label) ? T.card.cancel : o.label,
+        (cx) => ctx.send(cx, A.answerOption(p.key, i)), { primary: i === 0 })))));
+}
+
+// Os botões de plano e permissão: uma opção cada, menos a que pede texto (essa vira caixa).
+function optionButtons(ctx, labelOf) {
+  const { p } = ctx;
+  return buttonRow(...p.options.map((o, i) => (o.wantsText ? null
+    : button(ctx, `ob-${i}`, labelOf(o.label), (cx) => ctx.send(cx, A.answerOption(p.key, i)), { primary: i === 0, tip: o.label }))));
+}
+
+const hasWantsText = (ctx) => ctx.p.options.some((o) => o.wantsText);
+
+function wantsTextRow(ctx, placeholder) {
+  const { p } = ctx;
+  const at = p.options.findIndex((o) => o.wantsText);
+  return textRow(ctx, "want", placeholder, (text, cx) => ctx.send(cx, A.answerOptionText(p.key, at, text)));
+}
+
+// ── Plano ──────────────────────────────────────────────────────────────────
+function plan(ctx) {
+  const { t, p } = ctx;
+  return v_flex().gap(8)
+    .child(div().text_size(13).font_medium().text_color(t.foreground).child(T.card.planReady))
+    .when(Boolean(p.plan), (e) => e.child(v_flex().id(`c-${ctx.sid}-plan`).max_h(260).overflow_y_scrollbar().p(8).rounded(6).bg(t.raised)
+      .child(md(ctx, "plan", p.plan, 12))))
+    .when(ctx.interactive, (e) => e
+      .child(optionButtons(ctx, (label) => {
+        const k = A.planLabelKey(label);
+        return k ? T.card.plan[k] : label;
+      }))
+      .when(hasWantsText(ctx), (x) => x.child(wantsTextRow(ctx, T.card.typePlan))));
+}
+
+// ── Permissão lida da tela ─────────────────────────────────────────────────
+function screenPermission(ctx) {
+  const { t, p } = ctx;
+  const tk = A.permTitleKey(p.title);
+  const title = tk ? T.card.permTitle[tk[0]](tk[1]) : p.title;
+  const mono = typeof settings()?.font_family === "string" ? settings().font_family : null;
+  return v_flex().gap(8)
+    .when(p.context, (e) => e.child(said(ctx, p.context)))
+    .child(div().text_size(13).font_medium().text_color(t.ansi3).child(`⚠ ${title}`))
+    .when(Boolean(p.tool || p.detail), (e) => e.child(h_flex().gap(6).items_start()
+      .when(Boolean(p.tool), (x) => x.child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(p.tool)))
+      .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).when(Boolean(mono), (x) => x.font_family(mono)).child(p.detail))))
+    // o que vai ser feito (o comando, o trecho do arquivo), sem as duas primeiras linhas
+    .when(p.preview.length > 2, (e) => e.child(v_flex().id(`c-${ctx.sid}-prev`).max_h(140).overflow_y_scrollbar().p(8).rounded(6).bg(t.raised)
+      .children(p.preview.slice(2).map((l) => div().text_size(11).text_color(t.muted).when(Boolean(mono), (x) => x.font_family(mono)).child(l)))))
+    .when(ctx.interactive, (e) => e
+      .child(optionButtons(ctx, (label) => {
+        const k = A.permLabelKey(label);
+        return k ? T.card.perm[k[0]](k[1]) : label;
+      }))
+      .when(hasWantsText(ctx), (x) => x.child(wantsTextRow(ctx, T.card.typeNo))));
+}
+
+// Permissão do transcript: só o pedido; ela se responde no terminal.
+function transcriptPermission(ctx) {
+  const { t, p } = ctx;
+  return v_flex().gap(6)
+    .child(h_flex().gap(6).items_start()
+      .child(div().flex_none().text_size(12).font_semibold().text_color(t.ansi3).child(`⚠ ${p.tool ?? ""}`))
+      .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).child(p.detail ?? "")))
+    .child(dim(ctx, T.card.transcriptPerm));
+}
+
+// ── Pergunta no fim de um turno (reply) ────────────────────────────────────
+const suggestion = (ctx) =>
+  ctx.p.suggestion && ctx.interactive
+    ? h_flex().id(`c-${ctx.sid}-sugg`).gap(6).items_center().px(8).py(5).rounded(6).border_1().border_color(ctx.t.border)
+      .text_size(11.5).when(!ctx.live, (e) => e.opacity(0.5))
+      .when(ctx.live, (e) => e.cursor_pointer().hover((x) => x.bg(ctx.t.hover)).tooltip(T.card.suggestionTip)
+        .on_click((_e, cx) => ctx.send(cx, A.answerText(ctx.p.key, ctx.p.suggestion))))
+      .child(div().flex_none().text_color(ctx.t.dim).child(T.card.suggestion))
+      .child(div().flex_1().min_w(0).truncate().text_color(ctx.t.foreground).child(ctx.p.suggestion))
+    : null;
+
+// As respostas prontas, se o retrato trouxer a lista (snap.quickReplies).
+function quickReplies(ctx) {
+  const list = Array.isArray(ctx.snap?.quickReplies) ? ctx.snap.quickReplies.filter((x) => typeof x === "string" && x.trim()) : [];
+  if (!list.length || !ctx.interactive) return null;
+  return buttonRow(...list.map((q, i) => button(ctx, `qr-${i}`, q, (cx) => ctx.send(cx, A.answerText(ctx.p.key, q)), { tip: q })));
+}
+
+/**
+ * A sessão parou por um erro da API: o motivo, o que o Claude Code disse, e o que dá para
+ * fazer — tentar de novo, compactar, ou escrever outra coisa.
+ */
+function apiError(ctx) {
+  const { t, p } = ctx;
+  const e = A.describeApiError(p.error ?? {});
+  const msg = T.card.api[e.kind];
+  const rate = e.kind.startsWith("rate");
+  const detail = rate ? (e.when ? T.card.api.resets(e.when) : null) : msg.detail ?? null;
+  const hint = rate && e.when ? msg.hint : null;
+  const label = e.action === "compact" ? T.card.api.compact : rate ? T.card.api.resume : T.card.api.retry;
+  const text = e.action === "compact" ? "/compact" : T.card.retryText;
+  const raw = String(p.error?.text ?? "");
+  return v_flex().gap(8)
+    .child(v_flex().gap(3)
+      .child(div().text_size(13).font_medium().text_color(t.ansi1).child(`⚠ ${msg.title}`))
+      .when(Boolean(detail), (x) => x.child(div().text_size(11.5).text_color(t.muted).child(detail)))
+      .child(div().text_size(11).text_color(t.dim).child(raw.length > 300 ? raw.slice(0, 299) + "…" : raw))
+      .when(Boolean(hint), (x) => x.child(dim(ctx, hint))))
+    .when(Boolean(e.action) && ctx.interactive, (x) => x.child(buttonRow(button(ctx, "retry", label, (cx) => ctx.send(cx, A.answerText(p.key, text)), { primary: true, tip: text }))))
+    .when(ctx.interactive, (x) => x.child(textRow(ctx, "reply", T.card.typeElse, (v, cx) => ctx.send(cx, A.answerText(p.key, v)))));
+}
+
+function reply(ctx) {
+  const { t, p } = ctx;
+  if (p.error) return apiError(ctx);
+  const r = A.replyQuestions(p);
+  const intro = r.intro ? said(ctx, r.intro, "intro") : null;
+  const outro = r.outro ? md(ctx, "outro", r.outro, 12, t.muted) : null;
+  return r.qs.length > 1 ? multiReply(ctx, r, intro, outro) : singleReply(ctx, r, intro, outro);
+}
+
+function singleReply(ctx, r, intro, outro) {
+  const { t, st, p } = ctx;
+  const q = r.qs[0];
+  const opts = q.options.map((o) => ({ label: o.label, description: o.detail }));
+  return v_flex().gap(8)
+    .when(intro, (e) => e.child(intro))
+    .child(md(ctx, "ask", q.question, 13))
+    .when(Boolean(q.context), (e) => e.child(md(ctx, "askctx", q.context, 12, t.muted)))
+    .when(q.options.length > 0 && !q.multi, (e) => e.child(optionList(ctx, "o", opts, {
+      onPick: (i, cx) => ctx.send(cx, A.answerText(p.key, A.optionText(q.options[i]))),
+    })))
+    // múltipla escolha escrita: marca quantas quiser e envia as marcadas numa linha
+    .when(q.options.length > 0 && q.multi, (e) => e.child(v_flex().gap(6)
+      .child(dim(ctx, T.card.checkAny))
+      .child(optionList(ctx, "o", opts, { checks: st.mchecks, onPick: (i, cx) => { st.mchecks = A.toggled(st.mchecks, i); cx.notify(); } }))
+      .when(ctx.interactive, (x) => x.child(h_flex().gap(8).items_center()
+        .child(div().flex_1().text_size(11).text_color(t.dim).child(T.card.checked(st.mchecks.size)))
+        .child(button(ctx, "marked", T.card.sendMarked, (cx) => ctx.send(cx, A.answerText(p.key, A.markedLine(q.options, st.mchecks))), { primary: true, disabled: !st.mchecks.size }))))))
+    .when(outro, (e) => e.child(outro))
+    .when(q.yesNo && ctx.interactive, (e) => e.child(buttonRow(
+      button(ctx, "yes", T.card.yesGo, (cx) => ctx.send(cx, A.answerText(p.key, T.card.yesGoText)), { primary: true }),
+      button(ctx, "no", T.card.noWait, (cx) => ctx.send(cx, A.answerText(p.key, T.card.noWaitText))))))
+    .when(ctx.interactive, (e) => e.child(textRow(ctx, "reply", T.card.typeReply, (v, cx) => ctx.send(cx, A.answerText(p.key, v)))))
+    .when(quickReplies(ctx), (e) => e.child(quickReplies(ctx)))
+    .when(suggestion(ctx), (e) => e.child(suggestion(ctx)));
+}
+
+/**
+ * Várias perguntas no fim do turno: um bloco por pergunta, cada um com a resposta dele; um botão
+ * só manda tudo numa linha ("1) … · 2) …"), no número que o Claude deu. Dá para mandar só algumas.
+ */
+function multiReply(ctx, r, intro, outro) {
+  const { t, st, p } = ctx;
+  const qs = r.qs;
+  const name = (i) => `r${i}`;
+  const answers = qs.map((_, i) => st.text[name(i)] ?? "");
+  const filled = answers.filter((a) => a.trim()).length;
+  const setAnswer = (i, v, cx) => {
+    st.text[name(i)] = v;
+    st.inputs.get(name(i))?.set_value(v);
+    cx.notify();
+  };
+  const sendAll = (cx) => {
+    const line = A.replyLine(qs, qs.map((_, i) => st.text[name(i)] ?? ""));
+    if (line && ctx.live) ctx.send(cx, A.answerText(p.key, line));
+  };
+  const block = (q, i) => {
+    const n = q.n ?? i + 1;
+    const opts = q.options.map((o) => ({ label: o.label, description: o.detail }));
+    const cur = answers[i];
+    return v_flex().gap(6).p(8).rounded(6).border_1().border_color(t.border)
+      .child(h_flex().gap(8).items_start()
+        .child(div().flex_none().text_size(12).font_semibold().text_color(t.accent).child(String(n)))
+        .child(md(ctx, `ask${i}`, q.question, 13)))
+      .when(Boolean(q.context), (e) => e.child(md(ctx, `askctx${i}`, q.context, 12, t.muted)))
+      .when(q.multi && q.options.length > 0, (e) => e.child(dim(ctx, T.card.checkAny, 10.5)))
+      .when(q.options.length > 0, (e) => e.child(optionList(ctx, `q${i}`, opts, {
+        picked: q.multi ? undefined : q.options.findIndex((o) => A.optionText(o) === cur),
+        checks: q.multi ? A.marked(q.options, cur) : undefined,
+        onPick: (oi, cx) => setAnswer(i, q.multi ? A.toggleOption(q.options, cur, oi) : A.optionText(q.options[oi]), cx),
+      })))
+      .when(q.yesNo && ctx.interactive, (e) => e.child(buttonRow(
+        button(ctx, `y${i}`, T.card.yes, (cx) => setAnswer(i, T.card.yes, cx), { primary: cur === T.card.yes }),
+        button(ctx, `n${i}`, T.card.no, (cx) => setAnswer(i, T.card.no, cx), { primary: cur === T.card.no }))))
+      // aqui o botão é o de baixo, que manda tudo; o Enter da caixa também
+      .when(ctx.interactive, (e) => e.child(h_flex().gap(6).items_center().child(field(ctx, name(i), `${T.card.typeAnswerOf(n)} (${T.card.enterSends})`, sendAll))));
+  };
+  return v_flex().gap(8)
+    .when(intro, (e) => e.child(intro))
+    .children(qs.map(block))
+    .when(suggestion(ctx), (e) => e.child(suggestion(ctx)))
+    .when(outro, (e) => e.child(outro))
+    // uma resposta pronta vale para a mensagem inteira
+    .when(quickReplies(ctx), (e) => e.child(quickReplies(ctx)))
+    .when(ctx.interactive, (e) => e.child(h_flex().gap(8).items_center()
+      .child(div().flex_1().text_size(11).text_color(t.dim).child(filled < qs.length ? T.card.answeredSome(filled, qs.length) : T.card.allAnswered))
+      .child(button(ctx, "send", filled > 1 ? T.card.sendAnswers : T.card.sendOne, sendAll, { primary: true, disabled: !filled }))));
+}
+
+// ── O cartão ───────────────────────────────────────────────────────────────
+function body(ctx) {
+  const p = ctx.p;
+  switch (p.kind) {
+    case "question":
+      return p.source === "screen" ? screenQuestion(ctx) : questions(ctx);
+    case "review":
+      return review(ctx);
+    case "plan":
+      return plan(ctx);
+    case "permission":
+      return p.source === "screen" ? screenPermission(ctx) : transcriptPermission(ctx);
+    default:
+      return reply(ctx);
+  }
+}
+
+// O que avisa de uma pergunta de antes (outro turno a atropelou).
+function heldNote(ctx) {
+  const held = ctx.p.kind === "reply" ? ctx.p.held : null;
+  if (!held) return null;
+  const by = T.card.heldBy[held.by];
+  const what = typeof by === "function" ? by(held.name) : by ?? T.card.heldBy.other;
+  return div().text_size(11).text_color(ctx.t.muted).child(`${T.card.heldHead} · ${what}${ctx.s.state === "busy" ? T.card.heldBusy : ""}`);
+}
+
+function footer(ctx) {
+  const { t, st } = ctx;
+  if (ctx.elsewhere) return div().text_size(11).text_color(t.ansi3).child(T.card.elsewhere);
+  if (st.status.kind === "sending") return div().text_size(11).text_color(t.muted).child(T.card.sending);
+  if (st.status.kind === "done") return div().text_size(11).text_color(t.ansi2).child(`✓ ${T.card.done}`);
+  if (st.status.kind === "error") return div().text_size(11).text_color(t.ansi1).child(st.status.text);
+  return null;
+}
+
+/**
+ * O cartão da pendência de uma sessão. `actions.answer(sessionId, answer)` devolve
+ * Promise<{ ok?, error? }>. Sem `actions`, ou com `s.where.canAnswer === false` (a sessão roda
+ * fora do Terminus), o cartão só mostra a pergunta, sem botões.
+ */
+export function pendingCard(t, s, snap, actions) {
+  const p = s.pending;
+  const st = stateFor(s, p);
+  const elsewhere = s.where?.canAnswer === false;
+  const interactive = !elsewhere && typeof actions?.answer === "function";
+  const busy = st.status.kind === "sending" || st.status.kind === "done";
+  const ctx = {
+    t, s, p, snap, st, sid: s.id, elsewhere, interactive,
+    // pode clicar agora: enquanto envia (ou depois de respondida) os botões ficam apagados
+    live: interactive && !busy,
+    send(cx, answer) {
+      if (!interactive || st.status.kind === "sending" || st.status.kind === "done") return;
+      const key = st.key;
+      st.status = { kind: "sending" };
+      cx.notify();
+      cx.spawn(async (cx) => {
+        let r;
+        try {
+          r = await actions.answer(s.id, answer);
+        } catch (e) {
+          r = { error: String(e?.message ?? e) };
+        }
+        // a pergunta mudou enquanto isso: o estado novo já recomeçou
+        if (st.key === key) {
+          // andar entre perguntas não responde nada: o cartão segue aberto
+          st.status = r?.ok ? (Number.isInteger(answer.nav) ? { kind: "idle" } : { kind: "done" }) : { kind: "error", text: r?.error ?? T.card.failed };
+        }
+        cx.notify();
+      });
+    },
+  };
+  return v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border)
+    // apontar o mouse no cartão faz nascer as caixas de texto (não dá para nascerem no render)
+    .on_hover((hovered, cx) => {
+      if (!hovered) return;
+      sweep();
+      for (const [name, make] of st.makers) if (!st.inputs.has(name)) make(cx, false);
+    })
+    .when(heldNote(ctx), (e) => e.child(heldNote(ctx)))
+    .child(body(ctx))
+    .when(footer(ctx), (e) => e.child(footer(ctx)));
+}
