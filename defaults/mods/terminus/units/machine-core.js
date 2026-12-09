@@ -12,7 +12,7 @@
 // O que a parte dá ao resto (o serviço único; só ler):
 //   svc.machine.view          a última amostra: { at, mem, commit, swap, disks, cpu, history, worst, headline }
 //                             (o `machineView` do Electron), ou null antes da primeira (5 s)
-//   svc.machine.prefs         { show, alerts } (o arquivo <pasta do app>/terminus/machine.json)
+//   svc.machine.prefs         { show, alerts }: as `machine` e `machineAlerts` da aba Ajustes (svc.look.pref); a tela muda por machine.prefs
 //   svc.machine.detail        o "O que pesa" da última leitura (ver detailView), ou null
 //   svc.machine.want()        a tela diz que olha o "O que pesa": ele passa a ser lido a cada 30 s por 75 s
 //   svc.machine.read()        lê o "O que pesa" já → a visão
@@ -84,15 +84,14 @@ const keyOf = (p) => `${p.pid}:${p.start ?? ""}`;
  *   host?: { machine?: Function, topProcesses?: Function, killTree?: Function },
  *   cmdLines?: (pids: number[], platform: string) => Promise<Map<number, string>>,
  *   notify?: (n: any) => void, playSound?: (s: string) => void,
- *   prefsFile?: { load(): Promise<any>, save(value: any): Promise<any> } | null,
- *   now?: () => number,
+ * *   now?: () => number,
  * }} deps
  */
 export function createMachine(svc, deps = {}) {
   const now = deps.now ?? (() => Date.now());
   const log = svc.log ?? (() => {});
   const host = deps.host ?? {};
-  const st = { prev: null, cpuWin: [], history: [], view: null, mem: null, alertMem: {}, failed: false, platform: null, prefs: { ...DEFAULT_PREFS } };
+  const st = { prev: null, cpuWin: [], history: [], view: null, mem: null, alertMem: {}, failed: false, platform: null };
   /** A última leitura do "O que pesa": { at, data (o summarizeResources) } ou null; ou o erro. */
   let detail = null;
   let detailError = null;
@@ -105,33 +104,30 @@ export function createMachine(svc, deps = {}) {
   let cmds = new Map();
 
   // ── As preferências ────────────────────────────────────────────────────────────────────────────
-  async function loadPrefs() {
-    if (!deps.prefsFile) return;
-    try {
-      const r = await deps.prefsFile.load();
-      const v = r?.ok ? r.value : null;
-      if (v && typeof v === "object") st.prefs = { show: v.show !== false, alerts: v.alerts !== false };
-    } catch (e) {
-      log(`máquina: as preferências não se leram (${message(e)})`);
-    }
-  }
+  // São as da aba Ajustes (S7, units/look-core.js): `machine` (o cartão no painel) e `machineAlerts` (o aviso do
+  // episódio crítico), guardadas lá com a aparência. Sem a parte `look` (testes), ficam na memória, ligadas.
+  const local = { ...DEFAULT_PREFS };
+  const prefs = () => ({
+    show: svc.look?.pref ? svc.look.pref("machine") !== false : local.show,
+    alerts: svc.look?.pref ? svc.look.pref("machineAlerts") !== false : local.alerts,
+  });
 
   async function setPrefs(p = {}) {
-    const next = { ...st.prefs };
-    if (typeof p.show === "boolean") next.show = p.show;
-    if (typeof p.alerts === "boolean") next.alerts = p.alerts;
-    st.prefs = next;
-    if (deps.prefsFile) {
-      const r = await deps.prefsFile.save(next).catch((e) => ({ error: message(e) }));
-      if (r?.error) log(`máquina: as preferências não se guardaram (${r.error})`);
+    if (typeof p.show === "boolean") {
+      local.show = p.show;
+      await svc.look?.set?.("machine", p.show);
     }
-    return { ...next };
+    if (typeof p.alerts === "boolean") {
+      local.alerts = p.alerts;
+      await svc.look?.set?.("machineAlerts", p.alerts);
+    }
+    return prefs();
   }
 
   // ── A amostra ──────────────────────────────────────────────────────────────────────────────────
   /** O app avisa quando o Terminus em Electron não está (é ele quem avisa); em teste, sempre. */
   function canAlert() {
-    if (!st.prefs.alerts) return false;
+    if (!prefs().alerts) return false;
     if (svc.mode?.test === true) return true;
     return Boolean(svc.snap) && !svc.snap.electronAlive;
   }
@@ -338,7 +334,7 @@ export function createMachine(svc, deps = {}) {
   function onSnapshot(snap) {
     if (!snap) return;
     snap.machine = st.view;
-    snap.machinePrefs = { ...st.prefs };
+    snap.machinePrefs = prefs();
     snap.machineDetail = detail || detailError || reading ? detailView() : null;
   }
 
@@ -353,14 +349,13 @@ export function createMachine(svc, deps = {}) {
   svc.handle?.("machine.prefs", (p) => setPrefs(p));
   svc.every?.(SAMPLE_MS, () => sample(), "máquina: a amostra");
   svc.every?.(3000, () => tickDetail(), "máquina: o que pesa");
-  void loadPrefs();
 
   const api = {
     get view() {
       return st.view;
     },
     get prefs() {
-      return { ...st.prefs };
+      return prefs();
     },
     get detail() {
       return detail || detailError || reading ? detailView() : null;

@@ -240,8 +240,8 @@ async function prova() {
   check('o serviço recusa fechar o que não é de uma sessão (este node)', /não está mais aberto por uma sessão/.test(recusado?.error ?? recusado?.raw ?? JSON.stringify(recusado)), recusado);
   const relatorio = await op('machine.report');
   check('o texto para o Maestro: memória, disco e programas', /^Memória: /.test(relatorio?.text ?? '') && /Disco: C:/.test(relatorio.text) && /Os programas que mais pesam/.test(relatorio.text), relatorio?.text?.slice(0, 400));
-  const prefs = await op('machine.prefs', { alerts: true, show: true });
-  check('as preferências gravam em <casa>/terminus/machine.json', prefs?.alerts === true && fs.existsSync(path.join(PROVA, 'casa/terminus/machine.json')), { prefs, arquivo: readJson(path.join(PROVA, 'casa/terminus/machine.json')) });
+  const prefs = await op('machine.prefs', {});
+  check('as preferências são as da aba Ajustes (machine e machineAlerts, via svc.look)', prefs?.show === true && prefs?.alerts === true, prefs);
   check('nada de erro da parte no log do app', !appLines().some((l) => /máquina: (não medi|não li|este app não tem)/.test(l)), appLines().filter((l) => /máquina/.test(l)));
 
   // 4. as fotos: o painel (o cartão no fim dos limites) e a aba Máquina do gerenciador

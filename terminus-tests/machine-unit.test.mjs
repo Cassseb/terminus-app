@@ -23,8 +23,8 @@ const raw = (o = {}) => ({
   ...o,
 });
 
-function world({ now = 1_000_000_000_000, snap = { sessions: [], electronAlive: false }, mode = null, prefsValue = null } = {}) {
-  const w = { now, snap, mode, events: [], handlers: new Map(), listeners: new Map(), tasks: [], ticks: 0, notes: [], sounds: [], saved: [], logs: [], reads: 0, kills: [], cmdCalls: [] };
+function world({ now = 1_000_000_000_000, snap = { sessions: [], electronAlive: false }, mode = null, look = null } = {}) {
+  const w = { now, snap, mode, events: [], handlers: new Map(), listeners: new Map(), tasks: [], ticks: 0, notes: [], sounds: [], logs: [], reads: 0, kills: [], cmdCalls: [] };
   w.queue = []; // as próximas leituras do Rust
   w.procs = [];
   w.svc = {
@@ -43,6 +43,11 @@ function world({ now = 1_000_000_000_000, snap = { sessions: [], electronAlive: 
       return w.mode;
     },
   };
+  // a parte `look` (S7): as preferências `machine` e `machineAlerts` da aba Ajustes
+  if (look) {
+    w.looked = [];
+    w.svc.look = { pref: (k) => look[k] !== false, set: async (k, v) => { look[k] = v; w.looked.push([k, v]); } };
+  }
   w.deps = {
     now: () => w.now,
     host: {
@@ -62,13 +67,6 @@ function world({ now = 1_000_000_000_000, snap = { sessions: [], electronAlive: 
     },
     notify: (n) => w.notes.push(n),
     playSound: (s) => w.sounds.push(s),
-    prefsFile: {
-      load: async () => ({ ok: true, value: prefsValue }),
-      save: async (v) => {
-        w.saved.push(v);
-        return { ok: true };
-      },
-    },
   };
   w.api = createMachine(w.svc, w.deps);
   w.sample = () => w.api.sample();
@@ -279,14 +277,14 @@ test('em prova (`test: true`) o app avisa mesmo com o Electron aberto; sem o ret
   assert.equal(none.notes.length, 0, 'sem saber se o Electron está aberto, fica quieto');
 });
 
-test('"Avisar quando ficar crítico" desligado: não sai aviso', async () => {
-  const w = world({ prefsValue: { show: true, alerts: false } });
-  await new Promise((r) => setTimeout(r, 0));
+test('"Avisar quando ficar crítico" (machineAlerts, da aba Ajustes) desligado: não sai aviso', async () => {
+  const w = world({ look: { machineAlerts: false } });
   assert.equal(w.api.prefs.alerts, false);
   w.queue.push(tight(), tight());
   await w.sample();
   await w.step();
   assert.equal(w.notes.length, 0);
+  assert.equal(w.events.filter((e) => e[0] === 'machine.alert').length, 1, 'o serviço sabe do episódio mesmo assim');
 });
 
 test('os avisos saem na língua da tela', () => {
@@ -301,24 +299,25 @@ test('os avisos saem na língua da tela', () => {
 });
 
 // ── as preferências ────────────────────────────────────────────────────────────────────────────
-test('as preferências: lê o arquivo ao ligar e grava o que muda (só os dois booleanos)', async () => {
-  const w = world({ prefsValue: { show: false, alerts: true, lixo: 1 } });
-  await new Promise((r) => setTimeout(r, 0));
+test('as preferências são as da aba Ajustes (svc.look): o retrato as leva e a tela as muda por machine.prefs', async () => {
+  const look = { machine: false, machineAlerts: true };
+  const w = world({ look });
   assert.deepEqual(w.api.prefs, { show: false, alerts: true });
-  const r = await w.handlers.get('machine.prefs')({ alerts: false, show: 'sim', outra: 1 });
-  assert.deepEqual(r, { show: false, alerts: false });
-  assert.deepEqual(w.saved.at(-1), { show: false, alerts: false });
   const snap = { sessions: [] };
   w.listeners.get('snapshot')(snap);
-  assert.deepEqual(snap.machinePrefs, { show: false, alerts: false });
+  assert.deepEqual(snap.machinePrefs, { show: false, alerts: true });
+  const r = await w.handlers.get('machine.prefs')({ alerts: false, show: 'sim', outra: 1 });
+  assert.deepEqual(r, { show: false, alerts: false });
+  assert.deepEqual(w.looked, [['machineAlerts', false]], 'só os booleanos, e pelo svc.look.set');
+  look.machine = true; // mudou na aba Ajustes: vale na hora
+  assert.equal(w.api.prefs.show, true);
 });
 
-test('as preferências: um arquivo ilegível deixa o padrão (tudo ligado)', async () => {
+test('sem a parte look (testes) as preferências ficam na memória, ligadas', async () => {
   const w = world();
-  w.deps.prefsFile.load = async () => ({ ok: false, error: 'x' });
-  const again = createMachine(w.svc, w.deps);
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(again.prefs, { show: true, alerts: true });
+  assert.deepEqual(w.api.prefs, { show: true, alerts: true });
+  await w.handlers.get('machine.prefs')({ show: false });
+  assert.deepEqual(w.api.prefs, { show: false, alerts: true });
 });
 
 // ── a linha de comando ─────────────────────────────────────────────────────────────────────────
