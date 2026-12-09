@@ -49,6 +49,13 @@ jobs:
       run:
         shell: bash
     steps:
+      # Three builds of the app (upstream's tests, ours, the smoke binary) fill
+      # the runner's disk: drop preinstalled tools we never use (~25 GB).
+      - name: Free disk space
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h / | tail -1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
