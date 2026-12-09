@@ -36,12 +36,12 @@ const APPEARANCES_AND_LANGUAGE: &str = "const APPEARANCES = [\n  [null, \"System
 const EDITS: &[(&str, &str, &str)] = &[
     // "Coming from herdr?": a note for people moving from Herdr 1.
     ("defaults/frame/welcome/main.js", "\n      .child(this.comingFromHerdr(t));", ";"),
-    // The language, first thing in the welcome, beside Appearance and Size.
+    // The language, first thing on the welcome's first page (above the fold).
     ("defaults/frame/welcome/main.js", APPEARANCES, APPEARANCES_AND_LANGUAGE),
     (
         "defaults/frame/welcome/main.js",
-        "this.sizeControl(t)))",
-        "this.sizeControl(t)))\n      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child(PT ? \"Idioma\" : \"Language\")).child(this.segment(t, LANGUAGES, LANGUAGE_NOW, (v, cx) => this.setLanguage(v, cx))))",
+        "  pageOne(t) {\n    return v_flex()\n      .gap(18)\n",
+        "  pageOne(t) {\n    return v_flex()\n      .gap(18)\n      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child(PT ? \"Idioma\" : \"Language\")).child(this.segment(t, LANGUAGES, LANGUAGE_NOW, (v, cx) => this.setLanguage(v, cx))))\n",
     ),
     (
         "defaults/frame/welcome/main.js",

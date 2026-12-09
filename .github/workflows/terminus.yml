@@ -100,14 +100,16 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Tests (upstream's, unchanged)
         run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT -- --test-threads 4
+      # Same packages as upstream's tests, so only herdr-app builds again (with
+      # our names), the program included: the smoke test below runs it.
       - name: Tests (Terminus names)
         if: ${{ !cancelled() }}
         run: >-
-          cargo test --locked -p herdr-app --bin herdr-app $NO_OPT 'brand::'
+          cargo test --locked -p herdr-app -p herdr-shell $NO_OPT 'brand::'
       - name: Smoke test (the build people use)
         if: ${{ !cancelled() }}
         run: |
-          cargo build --locked -p herdr-app $NO_OPT
+          # Built by the step above, without upstream-names.
           bin=target/debug/herdr-app
           tmp=$(mktemp -d)
           run() { env -u HERDR_APP_HOME -u XDG_CONFIG_HOME HOME="$tmp" "$bin" "$@"; }
