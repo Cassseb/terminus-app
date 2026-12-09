@@ -19,7 +19,8 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `i18n/` (new), `scripts/terminus-i18n-check.py`, `scripts/terminus-i18n-js-check.py` (new) | Portuguese (Brazil): the dictionary for the shipped mods and the app's own texts, and the tools that check it against the source and as JavaScript |
 | `assets/terminus/` | new: Terminus's own icons (`terminus.svg` is the source; `.ico` for Windows with a light edge, `.icns` for macOS, the setup and welcome pictures) |
 | `src/main.rs` | declares `brand`; help, `--skill`, version, window title and app id from `brand` |
-| `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names; the shipped mods installed in the language people see |
+| `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names; the shipped mods installed in the language people see; our mods get the `terminus` host module |
+| `src/terminus_host.rs` | new: the `terminus` host module for Terminus's mods (the end of a big file, file sizes and times, whether a process runs) |
 | `src/control.rs` | the control socket and its messages from `brand` |
 | `src/core_bin.rs`, `src/core_bin/cli_link.rs` | finds, installs and links `terminus-core`/`tm` with the names from `brand` |
 | `src/wsl.rs` | the WSL probe looks for `terminus-core`/`tm` |
@@ -27,7 +28,7 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `src/commands.rs`, `src/macos.rs` | command descriptions and the macOS menus in our names and language |
 | `src/telemetry.rs`, `src/feedback.rs` | off: Terminus sends no usage data or feedback to Herdr's servers |
 | `src/setup.rs` | the setup window's title, app id, icon and texts in our names |
-| `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows) |
+| `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows); `Win32_System_Threading` (whether a process runs) |
 | `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |

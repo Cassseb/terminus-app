@@ -1735,6 +1735,8 @@ fn mod_policy(inst: &Instance) -> (u64, herdr_shell::policy::Policy) {
         .with_shared_storage_path(path)
         .with_host_module(module(inst.clone(), copy))
         .expect("herdr module is valid");
+    // Terminus: our mods' own host functions (src/terminus_host.rs).
+    let policy = if crate::brand::upstream_names() { policy } else { policy.with_host_module(crate::terminus_host::module()).expect("terminus module is valid") };
     (copy, policy)
 }
 
