@@ -30,6 +30,7 @@ export function createIo() {
       claudeJson: join(h, '.claude.json'),
       claudeSettings: join(h, '.claude', 'settings.json'),
       electronState: join(config, 'state.json'),
+      ledger: join(data, 'ledger.json'),
     },
     readText: (path) => readTail(path, WHOLE).catch(() => null),
     readTail: (path, bytes) => readTail(path, bytes).catch(() => null),

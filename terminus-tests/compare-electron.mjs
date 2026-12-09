@@ -21,6 +21,7 @@ const paths = {
   claudeJson: join(h, '.claude.json'),
   claudeSettings: join(h, '.claude', 'settings.json'),
   electronState: join(process.env.APPDATA, 'Terminus', 'state.json'),
+  ledger: join(process.env.LOCALAPPDATA, 'Terminus', 'ledger.json'),
 };
 const now = Date.now();
 const store = createStore(nodeIo(paths));
@@ -42,12 +43,12 @@ for (const r of registry.filter((r) => r.alive)) {
 const theirs = buildSnapshot({
   now, feeds, registry, oauth: state.oauth ?? null, anthropic: null,
   accountFallback: readAccountName(paths.claudeJson), accountId: account?.id ?? null,
-  accountPhases: state.accountPhases ?? {}, pinnedId: null, previousFocusId: null, ledger: null,
+  accountPhases: state.accountPhases ?? {}, pinnedId: null, previousFocusId: null, ledger: { buckets: JSON.parse(readFileSync(paths.ledger, 'utf8')).buckets, ready: true },
   pending, where: {}, modes: {}, history: state.limitHistory?.[account?.id ?? '-'] ?? null, extraSessions: [],
 });
 for (const s of theirs.sessions) if (state.nicknames?.[s.id]) s.name = state.nicknames[s.id];
 
-const pick = (s) => ({ id: s.id, name: s.name, state: s.state, model: s.model?.label ?? s.model, effort: s.effort, ctx: s.ctx?.pct, cost: s.cost?.usd, pending: s.pending?.kind ?? null, account: s.otherAccount ?? null });
+const pick = (s) => ({ id: s.id, name: s.name, state: s.state, model: s.model?.label ?? s.model, effort: s.effort, ctx: s.ctx?.pct, cost: s.cost?.usd, pending: s.pending?.kind ?? null, account: s.otherAccount ?? null, share: s.share ?? null });
 const win = (w) => ({ id: w.id, used: w.used, resetsAt: w.resetsAt, recent: w.recent?.rate ?? null });
 let diffs = 0;
 const a = theirs.sessions.map(pick), b = ours.sessions.map(pick);

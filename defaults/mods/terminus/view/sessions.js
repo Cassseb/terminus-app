@@ -58,6 +58,11 @@ function chips(t, s) {
     out.push(left <= 0 ? chip(T.cacheCold, t.dim, t) : chip(T.cache(Math.ceil(left / 60000)), Math.ceil(left / 60000) <= 5 ? t.ansi3 : t.dim, t));
   }
   if (s.otherAccount) out.push(chip(T.otherAccountTag(s.otherAccount.name), t.blocked, t));
+  // A fatia desta sessão no limite (estimativa do livro-razão): a de 5 h, senão a da semana.
+  const share = s.share?.five_hour ?? null;
+  const shareWeek = s.share?.seven_day ?? null;
+  if (share != null && share >= 0.5) out.push(chip(T.share5h(Math.round(share)), t.muted, t));
+  else if (shareWeek != null && shareWeek >= 0.5) out.push(chip(T.shareWeek(Math.round(shareWeek)), t.muted, t));
   return out;
 }
 

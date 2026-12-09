@@ -6,7 +6,7 @@
 // outro programa.
 //
 // `io` é quem lê (io.js no app; um leitor de disco do Node nos testes):
-//   paths { feeds, assistant, sessions, projects, claudeJson, claudeSettings, electronState }
+//   paths { feeds, assistant, sessions, projects, claudeJson, claudeSettings, electronState, ledger }
 //   join(...parts), readText(path), readTail(path, bytes), fileInfo(path),
 //   listFiles(dir), listDir(dir), processes(pids), fetchJson(url), windows
 
@@ -24,6 +24,8 @@ const MODE_BACK_BYTES = 8 << 20;
 const WAIT_CONFIRM_MS = 3000;
 const ACCOUNT_EVERY_MS = 10_000;
 const ELECTRON_EVERY_MS = 2000;
+/** O livro-razão do Electron (o custo de cada sessão em fatias de 5 min): ele o grava a cada 15 s. */
+const LEDGER_EVERY_MS = 15_000;
 const DEFAULT_MODE_EVERY_MS = 5 * 60_000;
 /** status.claude.com: a cada 30 s; vale 2 min no normal, 55 s com incidente, nunca mais de 30 min. */
 const STATUS_EVERY_MS = 30_000;
@@ -66,6 +68,7 @@ export function createStore(io) {
   const stateBy = new Map();
   const modeBy = new Map();
   let electron = { at: -Infinity, mtime: null, state: null };
+  let ledger = { at: -Infinity, mtime: null, value: null };
   let account = { at: -Infinity, mtime: null, id: null, name: null };
   let defaultMode = { at: -Infinity, value: null };
   let status = { askedAt: -Infinity, checkedAt: 0, value: null };
@@ -184,6 +187,19 @@ export function createStore(io) {
     return electron.state;
   }
 
+  /** O livro-razão do Electron (ledger.json): a fatia de cada sessão em cada limite. */
+  async function readLedger(now) {
+    if (!io.paths.ledger || now - ledger.at < LEDGER_EVERY_MS) return ledger.value;
+    ledger.at = now;
+    const info = await io.fileInfo(io.paths.ledger);
+    if (!info) return (ledger.value = null);
+    if (info.mtime !== ledger.mtime) {
+      const buckets = parse(await io.readText(io.paths.ledger))?.buckets;
+      if (buckets && typeof buckets === 'object') ledger = { at: now, mtime: info.mtime, value: { buckets, ready: true } };
+    }
+    return ledger.value;
+  }
+
   /** A conta logada (~/.claude.json): o id como o Electron calcula, e o nome (nunca o e-mail). */
   async function readAccount(now) {
     if (now - account.at < ACCOUNT_EVERY_MS) return account;
@@ -223,6 +239,7 @@ export function createStore(io) {
     const state = await readElectron(now);
     const acct = await readAccount(now);
     const fallbackMode = await readDefaultMode(now);
+    const book = await readLedger(now);
     refreshStatus(now);
     const modes = Object.fromEntries(modeBy);
     if (fallbackMode) for (const r of sessions) if (r.alive && r.sessionId && !modes[r.sessionId]) modes[r.sessionId] = fallbackMode;
@@ -237,7 +254,7 @@ export function createStore(io) {
       accountPhases: state?.accountPhases ?? {},
       pinnedId: null,
       previousFocusId,
-      ledger: null,
+      ledger: book,
       pending: Object.fromEntries(pendingBy),
       where: {},
       modes,
