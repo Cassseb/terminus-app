@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createService, service, surfaceOf, ATTENTION_KINDS, BEAT_MS, HOST_TIMEOUT_MS, TICK_MS, FAST_MS } from '../defaults/mods/terminus/service.js';
+import { createService, service, currentService, surfaceOf, ATTENTION_KINDS, BEAT_MS, HOST_TIMEOUT_MS, TICK_MS, FAST_MS } from '../defaults/mods/terminus/service.js';
 import { decideMode, sameMode } from '../defaults/mods/terminus/mode.js';
 
 const MOD = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'mods', 'terminus');
@@ -189,16 +189,158 @@ test('surfaceOf: panel por padrão, manager, e o notch do ramo notch ({ notch: t
   assert.equal(surfaceOf({ surface: 'outra' }), 'panel');
 });
 
-test('service(): um serviço só para todas as cópias (o ponto da X0-4)', () => {
+test('service(): um serviço só no globalThis, para todas as cópias e avaliações', () => {
+  const g = {};
   let made = 0;
-  const make = () => {
+  const build = () => {
     made += 1;
-    return { now: () => 0, global: {} };
+    return createService({ now: () => 0, global: g });
   };
-  const a = service(make);
-  const b = service(make);
+  const a = service(build, g);
+  const b = service(build, g);
   assert.equal(a, b);
   assert.equal(made, 1);
+  assert.equal(g.__terminusService, a);
+  assert.equal(currentService(g), a);
+  assert.equal(currentService({}), null);
+});
+
+// ── A prova4: o módulo reavaliado (a revisão da pasta subiu) não pode dar um segundo serviço ──────
+/** Uma cópia como o store.js a liga: pelo `globalThis` `g`, com a avaliação do código dela, seguindo o serviço refeito. */
+function linkCopy(w, g, evaluation, name, surface, over = {}) {
+  const copy = { name, surface, closed: false, frozen: false, snaps: [], notices: [] };
+  const cx = w.cx(copy);
+  const build = () => createService({ ...deps(w, over), global: g, evaluation });
+  const link = { svc: null, member: null };
+  const attach = () => {
+    const svc = service(build, g);
+    if (svc === link.svc) return;
+    const before = link.member;
+    link.svc = svc;
+    link.member = svc.join({ surface, evaluation, build });
+    before?.leave();
+  };
+  w.active = copy;
+  attach();
+  link.member.beat(cx);
+  cx.timer.every(BEAT_MS, (cx) => {
+    attach();
+    link.member.beat(cx);
+  });
+  cx.spawn(async () => {
+    for (;;) {
+      const member = link.member;
+      const d = await member.next();
+      if (!d) {
+        if (link.member !== member) continue;
+        return;
+      }
+      if (d.snap) copy.snaps.push(d.snap);
+      copy.notices.push(...d.notices);
+    }
+  });
+  Object.assign(copy, { cx, link });
+  copy.close = () => {
+    link.member.leave();
+    copy.closed = true;
+  };
+  return copy;
+}
+
+test('prova4: o painel e o gerenciador de avaliações diferentes do código usam UM serviço, com uma anfitriã', async () => {
+  const w = world();
+  const g = {};
+  const engine = fakeEngine(w, { ms: 50 });
+  const panel = linkCopy(w, g, { id: 1 }, 'painel', 'panel', { engine });
+  await advance(w, 10_000);
+  // a revisão subiu (o runtime gravou o gpui-kit.d.ts em view/): o gerenciador vem de outra avaliação
+  const manager = linkCopy(w, g, { id: 2 }, 'gerenciador', 'manager', { engine });
+  await advance(w, 10_000);
+  assert.equal(manager.link.svc, panel.link.svc, 'o mesmo serviço');
+  assert.equal(g.__terminusService, panel.link.svc);
+  assert.deepEqual(hosts(w), ['serviço: anfitriã #1 (panel)'], 'uma anfitriã só, o tempo todo');
+  assert.ok(w.logs.some((l) => l.includes('entrou a cópia #2 (manager, código 2; o serviço é do código 1)')));
+  assert.equal(engine.max, 1);
+  assert.ok(engine.ticks.length >= 10 && engine.ticks.length <= 11, `um tique a cada 2 s (foram ${engine.ticks.length} em 20 s)`);
+  assert.ok(engine.ticks.every((t) => t.copy === 'painel'));
+  assert.ok(manager.snaps.length >= 4, 'o gerenciador recebe os retratos do mesmo motor');
+  assert.ok(!w.logs.some((l) => l.includes('refeito')));
+});
+
+test('prova4: a primeira cópia fecha (o código é o mesmo) — o serviço fica, e a outra vira a anfitriã', async () => {
+  const w = world();
+  const g = {};
+  const panel = linkCopy(w, g, { id: 1 }, 'painel', 'panel');
+  await advance(w, 2000);
+  const manager = linkCopy(w, g, { id: 2 }, 'gerenciador', 'manager');
+  await advance(w, 2000);
+  const svc = panel.link.svc;
+  panel.close();
+  await advance(w, 3 * HOST_TIMEOUT_MS);
+  assert.equal(manager.link.svc, svc, 'nada se refez');
+  assert.equal(svc.host.surface, 'manager');
+  assert.ok(!w.logs.some((l) => l.includes('refeito')));
+});
+
+test('código salvo: as cópias de antes param juntas — o serviço se refaz com o código novo e as cópias passam para ele', async () => {
+  const w = world();
+  const g = {};
+  const engine = fakeEngine(w, { ms: 50 });
+  const setup = (svc) => svc.handle('eco', (p, ctx) => ({ p, code: svc.evaluation.id, copy: ctx.cx.copy.name }));
+  const panel = linkCopy(w, g, { id: 1 }, 'painel', 'panel', { engine, setup });
+  const manager = linkCopy(w, g, { id: 2 }, 'gerenciador', 'manager', { engine, setup });
+  await advance(w, 3000);
+  const old = panel.link.svc;
+  // salvar: o app recarrega as duas cópias no lugar (as tarefas de antes param; sem close)
+  panel.frozen = true;
+  manager.frozen = true;
+  const panel2 = linkCopy(w, g, { id: 3 }, 'painel novo', 'panel', { engine, setup });
+  const manager2 = linkCopy(w, g, { id: 3 }, 'gerenciador novo', 'manager', { engine, setup });
+  assert.equal(panel2.link.svc, old, 'no primeiro instante, ainda o serviço de antes');
+  // um pedido feito nesse meio-tempo não se perde: segue no serviço refeito
+  const asked = manager2.link.member.request('eco', 7);
+  await advance(w, HOST_TIMEOUT_MS + 2 * BEAT_MS);
+  const fresh = g.__terminusService;
+  assert.notEqual(fresh, old);
+  assert.equal(old.retired, true);
+  assert.equal(fresh.evaluation.id, 3);
+  assert.equal(panel2.link.svc, fresh);
+  assert.equal(manager2.link.svc, fresh);
+  assert.ok(w.logs.some((l) => l.includes('refeito com o código 3')));
+  // roda no serviço refeito, na anfitriã dele (a primeira cópia nova que passou para ele)
+  const got = await asked;
+  assert.equal(got.p, 7);
+  assert.equal(got.code, 3);
+  assert.ok(['painel novo', 'gerenciador novo'].includes(got.copy), got.copy);
+  // o serviço novo trabalha: uma anfitriã (o painel novo), os retratos chegando
+  const before = panel2.snaps.length;
+  await advance(w, 5000);
+  assert.equal(fresh.host.surface, 'panel');
+  assert.ok(panel2.snaps.length > before);
+  assert.ok(manager2.snaps.length > 0);
+  // o de antes não faz mais nada, e o que chega nele vai ao novo
+  assert.deepEqual(await (async () => {
+    const r = old.request('eco', 8);
+    await advance(w, BEAT_MS);
+    return r;
+  })(), { p: 8, code: 3, copy: 'painel novo' });
+});
+
+test('relógio próprio: o esboço do shell (que só lança "use cx.timer") é trocado pelo nosso', async () => {
+  const w = world();
+  const stub = (name) => () => {
+    throw new TypeError(`\`${name}\` is not available in the shell: use cx.timer.after(ms, callback)`);
+  };
+  const g = { setTimeout: stub('setTimeout'), clearTimeout: stub('clearTimeout') };
+  const svc = createService(deps(w, { global: g }));
+  assert.equal(g.setTimeout.__terminusClock, true);
+  assert.ok(!w.logs.some((l) => l.includes('fica o dele')));
+  const fired = [];
+  g.setTimeout(() => fired.push('ok'), 100);
+  g.clearTimeout(undefined);
+  copyOf(w, svc, 'painel', 'panel');
+  await advance(w, 2000);
+  assert.deepEqual(fired, ['ok']);
 });
 
 // ── Os pedidos ──────────────────────────────────────────────────────────────────────────────────

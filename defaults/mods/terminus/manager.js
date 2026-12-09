@@ -24,8 +24,8 @@ export function managerSurface(cx, p, surface = "manager") {
     overlay: p?.overlay ?? null,
     snap: null,
     width: null,
-    svc: null,
-    member: null,
+    // o serviço e a cópia nele, sempre os de agora (o serviço pode se refazer: o código do mod foi salvo)
+    link: null,
   };
   const link = connect(cx, surface, {
     onSnapshot: (snap, cx) => {
@@ -34,24 +34,24 @@ export function managerSurface(cx, p, surface = "manager") {
     },
   });
   if (link) {
-    self.svc = link.svc;
-    self.member = link.member;
+    self.link = link;
     // as teclas chegam a toda cópia à vista; o serviço atende cada uma uma vez só (com o painel escondido, por aqui)
     cx.spawn(async (cx) => {
       for (;;) link.member.command(String(await nextCommand()));
     });
   }
   self.render = (cx) => render(self, cx);
-  self.leave = () => self.member?.leave();
+  self.leave = () => self.link?.member.leave();
   return self;
 }
 
 function render(self, cx) {
   const t = theme();
   const screen = screenById(self.tab);
-  const data = { snap: self.snap, mode: self.svc?.mode ?? null, attention: self.svc?.attention ?? [], now: Date.now() };
+  const svc = self.link?.svc ?? null;
+  const data = { snap: self.snap, mode: svc?.mode ?? null, attention: svc?.attention ?? [], now: Date.now() };
   const actions = {
-    request: (op, payload) => (self.member ? self.member.request(op, payload) : Promise.reject(new Error(M.empty))),
+    request: (op, payload) => (self.link ? self.link.member.request(op, payload) : Promise.reject(new Error(M.empty))),
     openManager: (tab) => openManager(tab),
     close: () => self.overlay && closeOverlay(self.overlay),
   };

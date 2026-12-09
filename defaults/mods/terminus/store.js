@@ -8,7 +8,7 @@
 // Cada cópia continua com o que usava antes: `start(cx, onSnapshot, onNotice)`.
 
 import { checking, props, home, appHome, readTextFile, notify, playSound, openOverlay } from 'herdr';
-import { service, surfaceOf, BEAT_MS } from './service.js';
+import { createService, service, evaluationOf, surfaceOf, BEAT_MS } from './service.js';
 import { createStore } from './engine.js';
 import { createIo } from './io.js';
 import { createExecutor, createTyped } from './executor.js';
@@ -163,27 +163,54 @@ function announce(list) {
 }
 
 /**
- * Liga esta cópia ao serviço: a batida (a cada BEAT_MS) e a entrega do que muda. `onSnapshot(snap, cx)`
- * recebe cada retrato novo; `onNotice(notice, cx)` os avisos (o rascunho que não voltou à caixa, a
- * resposta pelo número que falhou). Devolve `{ svc, member }`, ou null no `terminus check`.
+ * Liga esta cópia ao serviço da janela (service.js: um só no `globalThis`, para todas as cópias e
+ * avaliações do mod): a batida (a cada BEAT_MS) e a entrega do que muda. `onSnapshot(snap, cx)` recebe
+ * cada retrato novo; `onNotice(notice, cx)` os avisos (o rascunho que não voltou à caixa, a resposta
+ * pelo número que falhou). Quando o serviço se refaz (o código do mod foi salvo), a cópia passa para o
+ * novo na batida seguinte. Devolve `{ svc, member }` (sempre os de agora), ou null no `terminus check`.
  */
 export function connect(cx, surface, { onSnapshot = () => {}, onNotice = () => {} } = {}) {
   // no `terminus check` nada liga: nem motor, nem relógio, nem timers
   if (checking()) return null;
-  const svc = service(appDeps);
-  const member = svc.join({ surface });
-  member.beat(cx);
-  cx.timer.every(BEAT_MS, (cx) => member.beat(cx));
+  // esta avaliação do código: com ela o serviço sabe quando o código mudou, e com `build` se refaz nele
+  const evaluation = evaluationOf();
+  const build = () => createService({ ...appDeps(), evaluation });
+  const link = { svc: null, member: null };
+  const attach = () => {
+    const svc = service(build);
+    if (svc === link.svc) return;
+    const before = link.member;
+    link.svc = svc;
+    link.member = svc.join({ surface, evaluation, build });
+    before?.leave();
+  };
+  attach();
+  link.member.beat(cx);
+  cx.timer.every(BEAT_MS, (cx) => {
+    attach();
+    link.member.beat(cx);
+  });
   cx.spawn(async (cx) => {
     for (;;) {
+      const member = link.member;
       const d = await member.next();
-      if (!d) return;
+      if (!d) {
+        if (link.member !== member) continue; // passou para o serviço novo
+        return;
+      }
       if (d.snap) onSnapshot(d.snap, cx);
       for (const n of d.notices) onNotice(n, cx);
       if (!d.snap && !d.notices.length) cx.notify(); // a fila do que pede você mudou
     }
   });
-  return { svc, member };
+  return {
+    get svc() {
+      return link.svc;
+    },
+    get member() {
+      return link.member;
+    },
+  };
 }
 
 /**
@@ -194,10 +221,10 @@ export function connect(cx, surface, { onSnapshot = () => {}, onNotice = () => {
 export function start(cx, onSnapshot, onNotice = () => {}) {
   const link = connect(cx, surfaceOf(props()), { onSnapshot, onNotice });
   if (!link) return { answer: async () => ({ error: T.loading }), command: () => {}, leave: () => {} };
-  const { member } = link;
+  // `link.member` sempre o de agora: a cópia pode ter passado para um serviço refeito
   return {
-    answer: (id, answer, cx) => member.request('answer', { sessionId: id, answer }, cx).catch((e) => ({ error: String(e?.message ?? e) })),
-    command: (c) => member.command(c),
-    leave: () => member.leave(),
+    answer: (id, answer, cx) => link.member.request('answer', { sessionId: id, answer }, cx).catch((e) => ({ error: String(e?.message ?? e) })),
+    command: (c) => link.member.command(c),
+    leave: () => link.member.leave(),
   };
 }

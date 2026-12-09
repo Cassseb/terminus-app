@@ -1,8 +1,9 @@
 // Terminus: o serviço único do mod (seção 3.5 do desenho das fases 3, 4 e 6).
 //
-// O painel, o gerenciador (uma janela) e, na fase 5, o notch são CÓPIAS do mod `terminus`, e o
-// código de módulo é um só para todas (a sonda X0-4: o mesmo módulo no painel e na janela, vivo
-// depois de todas fecharem). Aqui mora, uma vez por app:
+// O painel, o gerenciador (uma janela) e, na fase 5, o notch são CÓPIAS do mod `terminus`. O serviço
+// é um só para todas, guardado no `globalThis` da janela (ver "O ponto único", abaixo: o escopo de
+// módulo nem sempre é um só, porque o app reavalia o módulo quando a revisão da pasta sobe). Aqui
+// mora, uma vez por janela do app:
 //
 // - a anfitriã: cada cópia bate a cada 1 s (`member.beat(cx)`) e a eleita faz o trabalho com o `cx`
 //   DELA, porque fechar uma cópia cancela as chamadas dela. Painel ou notch antes da janela; a que
@@ -11,8 +12,8 @@
 // - os pedidos: `svc.request(op, payload)` entra numa fila e roda na anfitriã, um por vez, na ordem;
 // - a digitação única: `svc.lane(fn)` (o contrato do executor.js do F2) — a resposta do cartão, o
 //   executor, o correio e os gatilhos passam pela mesma fila, um por vez, sempre na anfitriã;
-// - o relógio próprio: setTimeout/clearTimeout em globalThis (o QuickJS do app não tem; o
-//   lib/automation-engine.js grava em 3 s com eles), servidos pela batida da anfitriã;
+// - o relógio próprio: setTimeout/clearTimeout em globalThis (o shell só tem esboços que lançam
+//   "use cx.timer"; o lib/automation-engine.js grava em 3 s com eles), servidos pela anfitriã;
 // - `svc.attention`: o que pede você, na ordem do Electron;
 // - os comandos (`terminus.<cmd>`): chegam a todas as cópias à vista (sonda X0-6) e valem uma vez;
 //   o de teste, `terminus.op {json}`, só com `test: true` (e `dataDir` próprio) no config.json.
@@ -21,7 +22,8 @@
 // mentira (terminus-tests/service.test.mjs). As partes (units.js) recebem o `svc` no `start`.
 //
 //   deps: {
-//     now(), log(line), global (onde instalar o relógio; no app, globalThis),
+//     now(), log(line), global (onde instalar o relógio e o lugar do serviço; no app, globalThis),
+//     evaluation (a avaliação do código que monta o serviço: evaluationOf()),
 //     readConfig() → Promise<config | null> (erro: o config.json não se lê; fica o anterior),
 //     readText(path) → Promise<string | null> (o `payloadFile` do terminus.op),
 //     decideMode({ config, electronOpen }), sameMode(a, b)  (mode.js, F2),
@@ -66,21 +68,47 @@ export function surfaceOf(p) {
   return p?.notch === true ? 'notch' : 'panel';
 }
 
-// ── O ponto único da sonda X0-4 ──────────────────────────────────────────────────────────────────
-// O serviço mora no escopo deste módulo, que é um só para todas as cópias (X0-4: sim). Salvar o código
-// reavalia o módulo: `only` nasce de novo vazio e o serviço se refaz no `init` da primeira cópia que
-// voltar. Se um dia o escopo deixar de ser compartilhado, é só aqui que muda: a eleição e a fila
-// passam para o Rust (o `lease`/`post`/`next` previsto no R1), e o resto do serviço fica igual.
-let only = null;
+// ── O ponto único: onde mora o serviço ───────────────────────────────────────────────────────────
+// No `globalThis`, não no escopo deste módulo. O escopo de módulo só é um para as cópias carregadas
+// na MESMA revisão do código (a X0-4 viu isso com um mod do usuário). Já a revisão de um mod sobe com
+// qualquer evento na pasta dele: na prova4, a primeira carga gravou o `gpui-kit.d.ts` em `view/`, o
+// Windows avisou "pasta modificada", e o gerenciador, aberto depois, reavaliou o módulo e montou um
+// segundo serviço. O `globalThis` é um por janela do app (um contexto QuickJS só, o do ShellRuntime
+// dela; o notch usa o da janela principal): todas as avaliações do mod o veem.
+//
+// Quando o código do mod é salvo, o app recarrega cada cópia no lugar (sem chamar o close): as cópias
+// antigas param de bater juntas, e as novas, de uma avaliação mais nova, entram no serviço de antes.
+// O serviço percebe isso (`checkCode`) e se refaz com o código novo; as cópias passam para ele na
+// batida seguinte. Cópias de outra janela do app teriam outro `globalThis`: só aí entraria o Rust (o
+// `lease`/`post`/`next` previsto no R1).
+const SLOT = '__terminusService';
+const EVALUATIONS = '__terminusEvaluations';
 
-/** O serviço do app: o mesmo para todas as cópias. `make()` dá as `deps` na primeira vez. */
-export function service(make) {
-  if (!only) only = createService(typeof make === 'function' ? make() : make);
-  return only;
+/** O serviço da janela: o mesmo para todas as cópias e avaliações do mod. `build()` faz um quando não há. */
+export function service(build, g = globalThis) {
+  const cur = g[SLOT];
+  if (cur && !cur.retired) return cur;
+  const fresh = build();
+  g[SLOT] = fresh;
+  return fresh;
 }
 
 /** O serviço já ligado, ou null (para quem só quer ler, sem ligar nada). */
-export const currentService = () => only;
+export function currentService(g = globalThis) {
+  const cur = g[SLOT];
+  return cur && !cur.retired ? cur : null;
+}
+
+/** Esta avaliação do código do mod: `{ id }`, um número que cresce a cada avaliação (contado no `globalThis`). */
+let evaluation = null;
+export function evaluationOf(g = globalThis) {
+  if (!evaluation) {
+    const id = (Number(g[EVALUATIONS]) || 0) + 1;
+    g[EVALUATIONS] = id;
+    evaluation = { id };
+  }
+  return evaluation;
+}
 
 const message = (e) => String(e?.message ?? e);
 const asError = (e) => (e instanceof Error ? e : new Error(message(e)));
@@ -134,6 +162,21 @@ export function createClock(now, log = () => {}) {
 /** A marca do nosso setTimeout em globalThis (para trocar o de um serviço anterior, nunca o do app). */
 const CLOCK_MARK = '__terminusClock';
 
+/**
+ * O setTimeout que está lá é o esboço do shell? O herdr-shell põe em `setTimeout`/`clearTimeout`
+ * funções que só lançam "… is not available in the shell: use cx.timer…" (sandbox.rs). Um
+ * clearTimeout de verdade aceita `undefined` calado; o esboço lança.
+ */
+function shellStub(g) {
+  if (typeof g.clearTimeout !== 'function') return false;
+  try {
+    g.clearTimeout(undefined);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export function createService(deps = {}) {
   const now = deps.now ?? (() => Date.now());
   const log = deps.log ?? (() => {});
@@ -142,10 +185,17 @@ export function createService(deps = {}) {
   const sleep = (ms) => new Promise((resolve) => clock.setTimeout(resolve, ms));
 
   // ── As cópias e a anfitriã ─────────────────────────────────────────────────────────────────────
-  /** id → { id, surface, rank, beatAt, left, waiter, dirty, snapSeq, notices } */
+  /** A avaliação do código que montou este serviço (evaluationOf). */
+  const creator = deps.evaluation ?? { id: 0 };
+  /** id → { id, surface, rank, evaluation, build, beatAt, left, gone, waiter, dirty, snapSeq, notices } */
   const members = new Map();
+  /** As cópias que pararam de bater sem fechar (podem voltar; contam para o checkCode). */
+  const strays = new Map();
   let memberSeq = 0;
   let host = null;
+  /** Refeito com o código novo: este serviço não faz mais nada, e o que chega vai ao `successor`. */
+  let retired = false;
+  let successor = null;
   /** Quando a próxima acordada da anfitriã já está marcada (null: nenhuma). */
   let wakeAt = null;
 
@@ -201,8 +251,8 @@ export function createService(deps = {}) {
   // ── O relógio em globalThis ───────────────────────────────────────────────────────────────────
   function installClock(g) {
     if (!g) return false;
-    if (typeof g.setTimeout === 'function' && !g.setTimeout[CLOCK_MARK]) {
-      log('relógio: o app já tem setTimeout; fica o dele');
+    if (typeof g.setTimeout === 'function' && !g.setTimeout[CLOCK_MARK] && !shellStub(g)) {
+      log('relógio: o app já tem um setTimeout que funciona; fica o dele');
       return false;
     }
     const set = (fn, ms, ...args) => clock.setTimeout(fn, ms, ...args);
@@ -211,6 +261,10 @@ export function createService(deps = {}) {
     clear[CLOCK_MARK] = true;
     g.setTimeout = set;
     g.clearTimeout = clear;
+    if (g.setTimeout !== set || g.clearTimeout !== clear) {
+      log('relógio: não consegui pôr o setTimeout no globalThis');
+      return false;
+    }
     return true;
   }
 
@@ -292,15 +346,17 @@ export function createService(deps = {}) {
     if (m.left || m.gone) return;
     m.gone = true;
     members.delete(m.id);
+    strays.set(m.id, m);
     log(`serviço: a cópia #${m.id} (${m.surface}) parou de bater`);
   }
 
-  function join({ surface = 'panel' } = {}) {
-    const m = { id: ++memberSeq, surface, rank: SURFACE_RANK[surface] ?? 1, beatAt: now(), left: false, gone: false, waiter: null, dirty: false, snapSeq: 0, notices: [] };
+  /** Uma cópia entra: `surface`, a avaliação do código dela e como ela monta um serviço com esse código. */
+  function join({ surface = 'panel', evaluation = creator, build = null } = {}) {
+    const m = { id: ++memberSeq, surface, rank: SURFACE_RANK[surface] ?? 1, evaluation, build, beatAt: now(), left: false, gone: false, waiter: null, dirty: false, snapSeq: 0, notices: [] };
     members.set(m.id, m);
-    log(`serviço: entrou a cópia #${m.id} (${surface})`);
+    log(`serviço: entrou a cópia #${m.id} (${surface}, código ${evaluation?.id ?? '?'}${evaluation === creator || evaluation?.id === creator.id ? '' : `; o serviço é do código ${creator.id}`})`);
     if (snap) poke(m);
-    elect();
+    if (!retired) elect();
     return m;
   }
 
@@ -308,28 +364,72 @@ export function createService(deps = {}) {
     if (m.left) return;
     m.left = true;
     members.delete(m.id);
+    strays.delete(m.id);
     const w = m.waiter;
     m.waiter = null;
     if (w) w(null);
     log(`serviço: saiu a cópia #${m.id} (${m.surface})`);
-    if (host === m) elect();
+    if (host === m && !retired) elect();
   }
 
   function beat(m, cx) {
-    if (m.left) return;
+    if (m.left || retired) return;
     m.beatAt = now();
     if (m.gone) {
       m.gone = false;
+      strays.delete(m.id);
       members.set(m.id, m);
       log(`serviço: a cópia #${m.id} (${m.surface}) voltou a bater`);
     }
+    if (checkCode()) return;
     elect();
     if (host === m) serve(m, cx);
   }
 
+  /**
+   * O código do mod foi salvo? O app recarrega cada cópia no lugar, sem o close: as de antes param
+   * de bater todas juntas, e as recarregadas entram aqui com uma avaliação mais nova. Quando TODA cópia
+   * de outra avaliação parou (há 5 s, sem fechar) e uma da avaliação nova bate, o serviço se refaz
+   * com o código novo. Uma cópia de antes que só fechou (o painel saiu) não conta: aí o código é o
+   * mesmo (a revisão subiu à toa) e o serviço fica. Devolve true quando este serviço passou a vez.
+   */
+  function checkCode() {
+    if (retired) return true;
+    const t = now();
+    let newest = null;
+    for (const m of members.values()) if (t - m.beatAt < HOST_TIMEOUT_MS && (!newest || (m.evaluation?.id ?? 0) > (newest.evaluation?.id ?? 0))) newest = m;
+    if (!newest || (newest.evaluation?.id ?? 0) <= creator.id || typeof newest.build !== 'function') return false;
+    const others = [...members.values(), ...strays.values()].filter((m) => (m.evaluation?.id ?? 0) !== newest.evaluation.id);
+    if (!others.length || others.some((m) => t - m.beatAt < HOST_TIMEOUT_MS)) return false;
+    let fresh = null;
+    try {
+      fresh = newest.build();
+    } catch (e) {
+      log(`serviço: não consegui me refazer com o código novo: ${message(e)}`);
+      return false;
+    }
+    if (!fresh || fresh === svc) return false;
+    log(`serviço: o código do mod mudou (as cópias de antes pararam juntas): refeito com o código ${newest.evaluation.id}`);
+    retire(fresh);
+    if (deps.global) deps.global[SLOT] = fresh;
+    return true;
+  }
+
+  /** Passa a vez ao serviço novo: o que estava no meio falha; o que nem começou segue nele. */
+  function retire(next) {
+    retired = true;
+    successor = next;
+    abandon('o serviço foi refeito com o código novo; tente de novo');
+    host = null;
+    wakeAt = null;
+    for (const r of queue.splice(0)) next.request(r.op, r.payload).then(r.resolve, r.reject);
+    for (const j of laneQueue.splice(0)) next.lane(j.fn).then(j.resolve, j.reject);
+    emit('retired', next);
+  }
+
   // ── O trabalho da anfitriã ────────────────────────────────────────────────────────────────────
   function serve(m, cx) {
-    if (host !== m || m.left || !cx) return;
+    if (retired || host !== m || m.left || !cx) return;
     const t = now();
     clock.fire(t);
     if (host !== m) return;
@@ -499,6 +599,7 @@ export function createService(deps = {}) {
 
   // ── Os pedidos ────────────────────────────────────────────────────────────────────────────────
   function request(op, payload, { from = null, cx = null } = {}) {
+    if (retired && successor) return successor.request(op, payload);
     return new Promise((resolve, reject) => {
       queue.push({ op: String(op), payload, from, resolve, reject, done: false, startedAt: 0 });
       // pedido da própria anfitriã, com um cx dela: começa já, sem esperar a batida
@@ -538,9 +639,11 @@ export function createService(deps = {}) {
   // ── A digitação única ─────────────────────────────────────────────────────────────────────────
   /** `lane(fn)`: roda `fn({ cx, sleep })` na anfitriã, depois das anteriores (ande bem ou mal). */
   const lane = (fn) =>
-    new Promise((resolve, reject) => {
-      laneQueue.push({ fn, resolve, reject, done: false, startedAt: 0 });
-    });
+    retired && successor
+      ? successor.lane(fn)
+      : new Promise((resolve, reject) => {
+          laneQueue.push({ fn, resolve, reject, done: false, startedAt: 0 });
+        });
   Object.defineProperty(lane, 'busy', { get: () => Boolean(typist) || laneQueue.length > 0 });
 
   function maybeType(cx) {
@@ -723,7 +826,8 @@ export function createService(deps = {}) {
     const t = now();
     return {
       host: host ? { id: host.id, surface: host.surface } : null,
-      members: [...members.values()].map((m) => ({ id: m.id, surface: m.surface, beatAgo: t - m.beatAt })),
+      evaluation: creator.id,
+      members: [...members.values()].map((m) => ({ id: m.id, surface: m.surface, evaluation: m.evaluation?.id ?? null, beatAgo: t - m.beatAt })),
       mode: mode ? { mode: mode.mode, row: mode.row, test: Boolean(mode.test) } : null,
       queue: queue.length,
       typing: lane.busy,
@@ -785,6 +889,12 @@ export function createService(deps = {}) {
     get host() {
       return host ? { id: host.id, surface: host.surface } : null;
     },
+    /** Refeito com o código novo: as cópias passam ao serviço do `globalThis` na batida seguinte. */
+    get retired() {
+      return retired;
+    },
+    /** A avaliação do código que montou este serviço. */
+    evaluation: creator,
   };
 
   function memberApi(m) {
@@ -793,6 +903,9 @@ export function createService(deps = {}) {
       surface: m.surface,
       get isHost() {
         return host === m;
+      },
+      get retired() {
+        return retired;
       },
       /** A batida (a cada BEAT_MS, com o cx do timer da cópia); na anfitriã, também o trabalho. */
       beat: (cx) => beat(m, cx),
