@@ -28,12 +28,14 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `src/control.rs` | the control socket and its messages from `brand` |
 | `src/core_bin.rs`, `src/core_bin/cli_link.rs` | finds, installs and links `terminus-core`/`tm` with the names from `brand` |
 | `src/wsl.rs` | the WSL probe looks for `terminus-core`/`tm` |
+| `src/terminus_relay.rs`, `src/terminus_proc.rs`, `src/terminus_files.rs`, `src/terminus_clip.rs`, `src/terminus_machine.rs`, `src/terminus_ledger.rs` (new) | more of the `terminus` host module, in files of our own that `src/terminus_host.rs` includes: the mail channel (a named pipe on Windows, a Unix socket in a private folder elsewhere), processes and their parents, running a program with input and environment, the core's JSON-RPC, part of a big file, a conditional write of up to 32 MiB, the pasted image as a file, who runs the app; the machine and ledger parts, empty for now |
 | `src/update.rs`, `src/hc.rs`, `src/window.rs` | release server, package and program names, and the core's version prefix from `brand`; update notices, notifications, machine messages and the default title in our names |
 | `src/commands.rs`, `src/macos.rs` | command descriptions and the macOS menus in our names and language |
 | `src/telemetry.rs`, `src/feedback.rs` | off: Terminus sends no usage data or feedback to Herdr's servers |
 | `src/setup.rs` | the setup window's title, app id, icon and texts in our names |
 | `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows); `Win32_System_Threading` (whether a process runs) |
 | `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
+| `Cargo.toml` (Windows features) | a second `windows-sys` entry, for the `terminus` host module, apart from upstream's list: named pipes, file system, security, I/O, ToolHelp, the user's name, and the machine's (process status, system information) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
 | `scripts/terminus-install-windows.ps1` | new: installs the CI's app and core packages for the current Windows user (Programs\\terminus, Programs\\terminus-core, Start menu, PATH) |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |

@@ -16,7 +16,59 @@ use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
+// ── Terminus R1: o correio, os processos, a entrada, os arquivos grandes e a imagem
+// colada, em arquivos nossos; a máquina (S1) e o livro-razão (S8) já registrados,
+// vazios. Cada parte põe as funções dela pelo `register`; as declarações ficam no
+// bloco do R1 no começo de DECLARATIONS. ──
+#[path = "terminus_relay.rs"]
+mod relay;
+#[path = "terminus_proc.rs"]
+mod procs;
+#[path = "terminus_files.rs"]
+mod files;
+#[path = "terminus_clip.rs"]
+mod clip;
+#[path = "terminus_machine.rs"]
+mod machine;
+#[path = "terminus_ledger.rs"]
+mod ledger;
+
+/// O módulo `terminus` com as funções dos arquivos acima.
+fn ours(module: HostModule) -> HostModule {
+    let parts: [fn(HostModule) -> HostModule; 6] = [relay::register, procs::register, files::register, clip::register, machine::register, ledger::register];
+    parts.into_iter().fold(module, |module, register| register(module))
+}
+// ── fim do bloco do R1 ──
+
 const DECLARATIONS: &str = r#"
+// ── Terminus R1 (src/terminus_relay.rs, terminus_proc.rs, terminus_files.rs, terminus_clip.rs); a S1 e a S8 acrescentam aqui ──
+/** Abre o canal do correio em `address`: no Windows um pipe nomeado (`\\.\pipe\…`), no Mac e no Linux um soquete Unix numa pasta só sua (0700). `busy`: outro programa já atende nesse nome, e ele nunca é tomado (tente de novo mais tarde: 2 s, 4 s… até 30 s). No mesmo endereço já aberto, `ok`. */
+export function relayOpen(address: string): { ok: true } | { busy: true } | { error: string };
+/** O próximo pedido do canal: a linha como chegou (JSON, até 64 KB) e o pid de quem conectou, dito pelo sistema. Null quando o canal fecha. */
+export function relayNext(): Promise<{ id: number; line: string; pid: number | null } | null>;
+/** Responde ao pedido `id` com uma linha (JSON). False se ele já passou do prazo (15 s; 45 s no `terminus_close`), quando quem pediu recebeu `{"error":"o Terminus não respondeu a tempo"}`, ou se o canal fechou. */
+export function relayReply(id: number, reply: string): boolean;
+/** Fecha o canal; quem ainda espera resposta recebe um erro. */
+export function relayClose(): null;
+/** Se alguém atende em `address` (só conecta e desliga; nada é enviado). */
+export function relayProbe(address: string): Promise<boolean>;
+/** Quem roda o app: o usuário, o uid e a pasta temporária (como o Node os dá), o endereço do canal do Electron (a conta do `relayAddress` dele) e as variáveis de pasta que estão definidas (LOCALAPPDATA, APPDATA, XDG_STATE_HOME, CLAUDE_CONFIG_DIR, TERMINUS_DATA_DIR…). */
+export function whoami(): { user: string; uid: number | null; tmpdir: string; relay: string; env: Record<string, string> };
+/** Para cada pid: o pai, o executável (o caminho, ou só o nome se o sistema não disser), o início (um marco por sistema: igual = o mesmo processo; no Windows o FILETIME, como em ~/.claude/sessions) e se roda. */
+export function processTree(pids: number[]): Promise<Record<string, { ppid: number | null; exe: string | null; start: string | null; alive: boolean }>>;
+/** Todos os processos da máquina: o pid, o pai, o nome e o executável (o caminho, quando o sistema diz; senão o nome). */
+export function processList(): Promise<{ pid: number; ppid: number; name: string; exe: string }[]>;
+/** Roda um programa nesta máquina: `input` vai pela entrada (e ela fecha), `env` acrescenta variáveis, `unset` tira (`NOME` ou `PREFIXO*`), `timeout` em ms (padrão 30 s, até 10 min; passou, o programa para e a promessa falha). Até 8 MiB de cada saída. */
+export function runWithInput(cmd: string, args: string[], o?: { input?: string; cwd?: string; env?: Record<string, string>; unset?: string[]; timeout?: number }): Promise<{ code: number; stdout: string; stderr: string }>;
+/** Uma chamada JSON-RPC ao núcleo do app (pelo `tm connect`): volta o `result`; o erro do núcleo vira exceção. Ex.: coreCall("terminal.run", { argv, cwd, env, labels, keep }). */
+export function coreCall(method: string, params?: unknown): Promise<unknown>;
+/** Um trecho de um arquivo da pasta pessoal: de `offset`, até `bytes` (padrão 1 MiB, até 16 MiB), cortado depois da última quebra de linha (a linha que ainda se escreve fica para depois; uma maior que `bytes` vem cortada). `next`: de onde ler em seguida; `size` menor que `offset`: o arquivo encolheu. Null se não existe. */
+export function readRange(path: string, offset: number, bytes?: number): Promise<{ text: string; next: number; size: number } | null>;
+/** Grava `text` (até 32 MiB) se o arquivo ainda é o esperado: `null`, não existe; `{ size, mtime }`, os de `fileInfo`; `{ sha256 }`. Por um temporário trocado no lugar, criando as pastas que faltam, só na pasta pessoal. Mudou: `{ stale: true, current }` e nada é gravado. */
+export function writeFileIf(path: string, text: string, expected: null | { size: number; mtime: number } | { sha256: string }): Promise<{ ok: true; size: number; mtime: number; sha256: string } | { stale: true; current: { size: number; mtime: number } | null }>;
+/** A imagem da área de transferência gravada em `dir` (na pasta pessoal) como `imagem-<data>-<sorteio>.<ext>`: PNG, JPG, GIF e WebP como vieram; BMP, TIFF e o resto em PNG; até 25 MB. Null sem imagem. */
+export function pasteImage(dir: string): Promise<{ ok: true; path: string; size: number } | { error: string } | null>;
+// ── fim do bloco do R1 ──
 /** The end of a text file: at most `bytes` (default 1 MiB), starting at a line. Null if it doesn't exist. */
 export function readTail(path: string, bytes?: number): Promise<string | null>;
 /** A file's size in bytes and last change in epoch milliseconds. Null if it doesn't exist. */
@@ -31,7 +83,7 @@ export function processes(pids: number[]): Promise<Record<string, { alive: boole
 const MAX_TAIL: u64 = 32 << 20;
 
 pub fn module() -> HostModule {
-    HostModule::new("terminus")
+    ours(HostModule::new("terminus")) // Terminus R1: as funções dos arquivos nossos (o bloco acima)
         .async_function("readTail", |a| {
             let path = a.string(0)?.to_owned();
             let bytes = match a.get(1) {
