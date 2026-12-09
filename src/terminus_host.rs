@@ -41,7 +41,7 @@ fn ours(module: HostModule) -> HostModule {
 // ── fim do bloco do R1 ──
 
 const DECLARATIONS: &str = r#"
-// ── Terminus R1 (src/terminus_relay.rs, terminus_proc.rs, terminus_files.rs, terminus_clip.rs); a S1 e a S8 acrescentam aqui ──
+// ── Terminus R1 (src/terminus_relay.rs, terminus_proc.rs, terminus_files.rs, terminus_clip.rs); a S1 (a máquina, abaixo) e a S8 acrescentam aqui ──
 /** Abre o canal do correio em `address`: no Windows um pipe nomeado (`\\.\pipe\…`), no Mac e no Linux um soquete Unix numa pasta só sua (0700). `busy`: outro programa já atende nesse nome, e ele nunca é tomado (tente de novo mais tarde: 2 s, 4 s… até 30 s). No mesmo endereço já aberto, `ok`. */
 export function relayOpen(address: string): { ok: true } | { busy: true } | { error: string };
 /** O próximo pedido do canal: a linha como chegou (JSON, até 64 KB) e o pid de quem conectou, dito pelo sistema. Null quando o canal fecha. */
@@ -68,6 +68,13 @@ export function readRange(path: string, offset: number, bytes?: number): Promise
 export function writeFileIf(path: string, text: string, expected: null | { size: number; mtime: number } | { sha256: string }): Promise<{ ok: true; size: number; mtime: number; sha256: string } | { stale: true; current: { size: number; mtime: number } | null }>;
 /** A imagem da área de transferência gravada em `dir` (na pasta pessoal) como `imagem-<data>-<sorteio>.<ext>`: PNG, JPG, GIF e WebP como vieram; BMP, TIFF e o resto em PNG; até 25 MB. Null sem imagem. */
 export function pasteImage(dir: string): Promise<{ ok: true; path: string; size: number } | { error: string } | null>;
+// ── Terminus S1 (src/terminus_machine.rs): a máquina ──
+/** Uma leitura da máquina, sem abrir processo. `info`: a memória no formato do process.getSystemMemoryInfo() do Electron (KB; no Windows o "swap" é o compromisso: o limite e o que sobra dele; no Mac, também fileBacked e purgeable); `meminfo`: o /proc/meminfo (Linux); `swapusage`: o texto do `sysctl -n vm.swapusage` (Mac); `cpus`: os tempos somados de todos os núcleos, num só item no formato do os.cpus() (crescem; a CPU é a diferença entre duas leituras); `cores`: quantos núcleos; `disks`: os discos fixos (no Windows as letras, o do sistema primeiro, sem tirar os repetidos do Google Drive; no Mac "/"; no Linux "/" e "~" se for outro disco), em MB. */
+export function machine(): Promise<{ platform: "win32" | "darwin" | "linux" | "other"; info: { total: number; free: number; swapTotal: number; swapFree: number; fileBacked?: number; purgeable?: number } | null; meminfo: string | null; swapusage: string | null; cpus: { times: { user: number; nice: number; sys: number; idle: number; irq: number } }[]; cores: number; disks: { name: string; freeMB: number; totalMB: number }[] }>;
+/** Os processos com o pai, a memória em MB (no Windows a privada; no Mac e no Linux a residente; 0 se o sistema não deixa ler) e o início (ms desde 1970, ou null), do mais pesado para o mais leve; `n` corta nos `n` que mais pesam, 0 ou nada traz todos. */
+export function topProcesses(n?: number): Promise<{ pid: number; ppid: number; name: string; mb: number; start: number | null }[]>;
+/** Encerra o processo e tudo o que ele abriu (Windows: TerminateProcess em cada um; Mac e Linux: SIGTERM em cada um) e espera até 5 s ele sair. Recusa o sistema (pids até 4) e o próprio app. Já fechado: `ok` com killed 0. */
+export function killTree(pid: number): Promise<{ ok: true; killed: number } | { error: string }>;
 // ── fim do bloco do R1 ──
 /** The end of a text file: at most `bytes` (default 1 MiB), starting at a line. Null if it doesn't exist. */
 export function readTail(path: string, bytes?: number): Promise<string | null>;
