@@ -334,7 +334,15 @@ export function createStore(io) {
     // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto)
     snap.electronAlive = ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS;
     const nicknames = state?.nicknames ?? {};
-    for (const s of snap.sessions ?? []) if (typeof nicknames[s.id] === 'string' && nicknames[s.id]) s.name = nicknames[s.id];
+    // o Electron grava { name, at } (main.mjs, setNickname); texto solto também vale. O nome de antes fica em baseName.
+    for (const s of snap.sessions ?? []) {
+      const nick = nicknames[s.id];
+      const name = typeof nick === 'string' ? nick : nick?.name;
+      if (typeof name === 'string' && name) {
+        s.baseName = s.name;
+        s.name = name;
+      }
+    }
     previousFocusId = snap.focus?.id ?? null;
     return snap;
   }

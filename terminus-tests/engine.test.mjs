@@ -64,7 +64,8 @@ test('o retrato tem as sessões vivas, com modelo, contexto, custo, modo, apelid
   session(p, { pid: 202, id: 'morta', status: 'busy', name: 'velha', statusUpdatedAt: now - 60e3 });
   feed(p, 'viva', now);
   write(path.join(p.projects, 'proj', 'viva.jsonl'), '{"type":"permission-mode","permissionMode":"plan"}\n');
-  write(p.electronState, { nicknames: { viva: 'Meu app' } });
+  // o formato que o Electron grava: { name, at }
+  write(p.electronState, { nicknames: { viva: { name: 'Meu app', at: now } } });
   write(p.claudeJson, { oauthAccount: { accountUuid: 'uuid-1', displayName: 'Pessoa' } });
   const store = createStore(nodeIo(p, { alive: (pid) => pid === 101 }));
   const snap = await store.tick(now);
