@@ -83,7 +83,7 @@ function world({ now = 1_000_000_000_000, snap = { sessions: [], electronAlive: 
 test('a parte se liga ao serviço: a amostra a cada 5 s, o "O que pesa" a cada 3 s e os pedidos', () => {
   const w = world();
   assert.deepEqual(w.tasks.map((t) => [t.ms, t.name]), [[5000, 'máquina: a amostra'], [3000, 'máquina: o que pesa']]);
-  assert.deepEqual([...w.handlers.keys()].sort(), ['machine.detail', 'machine.kill', 'machine.prefs', 'machine.report']);
+  assert.deepEqual([...w.handlers.keys()].sort(), ['machine.detail', 'machine.kill', 'machine.prefs', 'machine.report', 'machine.view']);
   assert.equal(w.svc.machine, w.api);
   assert.equal(w.api.view, null, 'antes da 1ª amostra não há retrato');
 });
@@ -206,7 +206,8 @@ test('o retrato: snap.machine, snap.machinePrefs e snap.machineDetail (nulo até
   assert.equal(snap.machine, w.api.view);
   assert.deepEqual(snap.machinePrefs, { show: true, alerts: true });
   assert.equal(snap.machineDetail, null);
-  assert.ok(w.ticks > 0, 'cada amostra pede um retrato novo');
+  assert.equal(w.ticks, 0, 'não pede tique extra do motor: o retrato já sai a cada 2 s');
+  assert.equal(w.handlers.get('machine.view')(), w.api.view);
 });
 
 // ── os avisos ──────────────────────────────────────────────────────────────────────────────────

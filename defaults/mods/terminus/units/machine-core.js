@@ -20,7 +20,7 @@
 //   svc.machine.killable(pid) o processo que uma sessão abriu e que se pode encerrar, ou null
 //   svc.machine.kill(pid)     encerra (com o que ele abriu): { ok, label, mb, session } | { error }
 //   svc.on('machine', view)   cada amostra nova;  svc.on('machine.alert', { id, title, body })  um aviso
-//   pedidos: machine.detail { refresh? } · machine.report · machine.kill { pid } · machine.prefs { show?, alerts? }
+//   pedidos: machine.view · machine.detail { refresh? } · machine.report · machine.kill { pid } · machine.prefs { show?, alerts? }
 //   no retrato: snap.machine (a view), snap.machinePrefs, snap.machineDetail
 import { readMemory, cpuPercent, machineView, pushHistory, machineAlerts, alertItems, MACHINE_SAMPLE_MS, MACHINE_HISTORY_MS } from "../lib/machine.js";
 import { summarizeResources } from "../lib/resources.js";
@@ -118,7 +118,6 @@ export function createMachine(svc, deps = {}) {
     if (typeof p.show === "boolean") next.show = p.show;
     if (typeof p.alerts === "boolean") next.alerts = p.alerts;
     st.prefs = next;
-    svc.tickNow?.();
     if (deps.prefsFile) {
       const r = await deps.prefsFile.save(next).catch((e) => ({ error: message(e) }));
       if (r?.error) log(`máquina: as preferências não se guardaram (${r.error})`);
@@ -193,7 +192,6 @@ export function createMachine(svc, deps = {}) {
     st.alertMem = next;
     for (const a of alerts) raise(a, st.view);
     svc.emit?.("machine", st.view);
-    svc.tickNow?.();
     return st.view;
   }
 
@@ -241,7 +239,6 @@ export function createMachine(svc, deps = {}) {
         log(`máquina: não li os processos (${detailError})`);
       } finally {
         if (reading === mine) reading = null;
-        svc.tickNow?.();
       }
       return detailView();
     })());
@@ -317,6 +314,7 @@ export function createMachine(svc, deps = {}) {
   }
 
   svc.on?.("snapshot", onSnapshot);
+  svc.handle?.("machine.view", () => st.view);
   svc.handle?.("machine.detail", async (p) => {
     if (p?.refresh || !detail || now() - detail.at > DETAIL_EVERY_MS) return read();
     return detailView();
