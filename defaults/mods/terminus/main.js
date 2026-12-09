@@ -1,7 +1,8 @@
 // O painel do Terminus: os limites de uso em cima e as sessões do Claude Code embaixo.
 // O motor de dados (store.js) entrega o "retrato"; esta tela só o desenha.
 // É também o roteador das cópias do mod, por props().surface: "panel" (este painel, o padrão),
-// "manager" (a janela do gerenciador, manager.js) e "notch" (reservado: o do ramo notch).
+// "manager" (a janela do gerenciador, manager.js) e "notch" (a janela por cima de todos os programas,
+// view/notch.js; src/terminus_notch.rs a abre com props { notch: true }).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, window, props, nextCommand, shared, setShared } from "herdr";
@@ -11,10 +12,11 @@ import { createLookStore, decorateSnap } from "./look.js";
 import { viewSwitch, settingsButton } from "./view/view-switch.js";
 import { panelMaestroBox, maestroPinned } from "./view/maestro-box.js";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
-import { start, openManager } from "./store.js";
+import { start, connect, openManager } from "./store.js";
 import { T } from "./texts.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
+import { notchSurface, notchButton } from "./view/notch.js";
 
 // Quanto tempo o aviso do rascunho fica à vista.
 const NOTICE_MS = 30_000;
@@ -27,6 +29,8 @@ export default class Terminus extends View {
   init(_props, cx) {
     // o gerenciador (uma janela) é outra tela; o painel e o notch seguem aqui
     if (surfaceOf(_props ?? props()) === "manager") return void (this.screen = managerSurface(cx, _props ?? props()));
+    // o notch (a janela por cima de todos os programas) é outra página, sobre o mesmo serviço
+    if (surfaceOf(_props ?? props()) === "notch") return void (this.screen = notchSurface(cx, _props ?? props(), { connect }));
     this.snap = null;
     this.notice = null;
     const engine = start(
@@ -67,6 +71,7 @@ export default class Terminus extends View {
     const totals = snap ? totalsLine(snap) : null;
     const banner = snap ? incidentBanner(t, snap) : null;
     const notice = this.notice ? noticeText(this.notice, snap) : null;
+    const notchToggle = notchButton(t);
     // com a caixa do Maestro em "só a resposta" (o dono a fixou), o painel esconde o resto, como o do Electron
     const pinned = Boolean(snap?.maestro) && maestroPinned("mb-panel");
     const showLimits = look.view !== "sessions" && !pinned;
@@ -78,7 +83,8 @@ export default class Terminus extends View {
         .when(!bare, (el) => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child(T.title))
         .when(Boolean(snap?.account), (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(snap.account)))
-        .child(div().flex_1()))
+        .child(div().flex_1())
+        .when(Boolean(notchToggle), (el) => el.child(notchToggle)))
       .child(snap
         ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().py(6).gap(4)
           .when(Boolean(banner), (el) => el.child(div().px(8).pb(4).child(banner)))

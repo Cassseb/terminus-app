@@ -37,6 +37,7 @@ mod telemetry;
 mod feedback;
 mod terminal;
 mod terminus_host;
+mod terminus_notch;
 mod update;
 mod update_notes;
 mod vt;
@@ -282,7 +283,9 @@ pub fn open_main(core: std::sync::Arc<hc::Core>, requests: async_channel::Receiv
                 app_id: Some(std::env::var("HERDR_APP_ID").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| brand::APP.into())),
                 ..Default::default()
             };
-            cx.open_window(options, |window, cx| cx.new(|cx| window::AppWindow::new(core, requests, window, cx)))
+            let main = cx.open_window(options, |window, cx| cx.new(|cx| window::AppWindow::new(core, requests, window, cx)))
                 .expect("cannot open the Herdr window");
+            // Terminus: the notch, a window above every program (src/terminus_notch.rs).
+            terminus_notch::start(main, cx);
             cx.activate(true);
 }

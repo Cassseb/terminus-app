@@ -5699,6 +5699,13 @@ impl AppWindow {
     }
 }
 
+impl AppWindow {
+    /// Terminus: the window's mod VM, for the notch's window to load its copy in (src/terminus_notch.rs).
+    pub(crate) fn mod_runtime(&self) -> Option<Rc<ShellRuntime>> {
+        self.runtime.clone()
+    }
+}
+
 /// A view drawn again only when it changed: a terminal's output then
 /// redraws that terminal, not every mod and pane in the window.
 pub(crate) fn cached<V: Render>(view: &Entity<V>) -> AnyElement {

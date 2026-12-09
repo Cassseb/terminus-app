@@ -122,7 +122,7 @@ export function parseScreen(raw) {
   };
 
   // Revisão das respostas
-  const ready = lastIdx(/Ready to submit your answers\?/);
+  const ready = lastIdx(/Ready to submit your answers\?/i);
   if (ready >= 0) {
     const review = lastIdx(/Review your answers/);
     const answers = [];
@@ -153,8 +153,9 @@ export function parseScreen(raw) {
   }
 
   // Pergunta de opções
-  // 2.1.340: a múltipla escolha diz "Space to toggle" e não "Enter to select"
-  const footQ = lastIdx(/Enter to select|Space to toggle/);
+  // 2.1.340: a múltipla escolha diz "Space to toggle" e não "Enter to select"; 2.1.341: tudo em minúsculas
+  // ("↑/↓ to navigate · enter to select · esc to cancel", visto na prova do notch2, 09/12)
+  const footQ = lastIdx(/Enter to select|Space to toggle/i);
   if (footQ >= 0) {
     let tabsAt = -1;
     for (let i = footQ - 1; i >= 0; i--) {

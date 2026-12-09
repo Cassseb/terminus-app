@@ -123,3 +123,26 @@ test('2.1.340, múltipla escolha: as caixas, o cursor e o Submit; marca pelo nú
     { key: 'enter', wait: 900 },
   ]);
 });
+
+// 2.1.341 (a tela real da prova do notch2, 09/12, pelo `tm read`): o rodapé em minúsculas.
+const UMA_341 = [
+  SEP,
+  '  Ask · Cor do botão',
+  '',
+  '  Qual cor você prefere para o botão principal?',
+  '  ❯ 1. Verde',
+  '       Botão principal em verde.',
+  '    2. Azul',
+  '       Botão principal em azul.',
+  '    3. Type something else',
+  '',
+  '  ↑/↓ to navigate · enter to select · esc to cancel',
+];
+
+test('2.1.341, o rodapé em minúsculas: a pergunta continua sendo lida', () => {
+  const p = parseScreen(UMA_341);
+  assert.equal(p?.kind, 'question');
+  assert.equal(p.question, 'Qual cor você prefere para o botão principal?');
+  assert.deepEqual(p.options.map((o) => o.label), ['Verde', 'Azul']);
+  assert.equal(p.customIndex, 3);
+});
