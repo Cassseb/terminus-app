@@ -28,6 +28,10 @@ const pt = {
   rate: "ritmo",
   fits: "cabe até",
   mustDrop: "precisa cair para",
+  // a linha de baixo do ritmo: a média da janela, o que é "agora" e o pico da semana
+  avgWindow: (v) => `média da janela ${v}`,
+  nowSpan: (span) => `agora = ${span}`,
+  peak: (span, perHour) => `${span}: ${perHour} pontos/h`,
   stale: "Leitura antiga: pode não ser o número de agora",
   otherAccount: (name, n) => `${name ?? "Outra conta"} ainda em ${n} ${n > 1 ? "sessões" : "sessão"}`,
   otherAccountTag: (name) => name ?? "outra conta",
@@ -189,6 +193,10 @@ const en = {
   rate: "pace",
   fits: "fits up to",
   mustDrop: "needs to drop to",
+  // the pace sub-line: the window average, what "now" covers and the weekly peak
+  avgWindow: (v) => `window average ${v}`,
+  nowSpan: (span) => `now = ${span}`,
+  peak: (span, perHour) => `${span}: ${perHour} points/h`,
   stale: "Old reading: it may not be the current number",
   otherAccount: (name, n) => `${name ?? "Another account"} still in ${n} ${n > 1 ? "sessions" : "session"}`,
   otherAccountTag: (name) => name ?? "other account",

@@ -1,11 +1,13 @@
-// A coluna dos limites: o status do Claude, uma ficha por janela (barra, reinício e ritmo),
-// o aviso de leitura antiga e as outras contas.
+// A coluna dos limites: o status do Claude, uma ficha por janela (barra, reinício, ritmo, medidor,
+// média e pico), o aviso de leitura antiga e as outras contas. As datas e o ritmo vêm de fmt.js
+// (na língua da tela).
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { T } from "../texts.js";
-import { fmtReset, fmtRate, rateUnit, rateTier } from "../lib/format.js";
+import { fmtReset, resetAt, when, ago, rateTier } from "../fmt.js";
 import { effectivePace } from "../lib/pace.js";
-import { tierColor, chip, bar, resetAt, when, ago, dec, section } from "./parts.js";
+import { tierColor, chip, bar, section } from "./parts.js";
+import { rateBlock } from "./gauge.js";
 
 function titles(w) {
   if (T.windows[w.id]) return [T.windows[w.id], w.id === "five_hour" ? "5h" : "7d"];
@@ -34,22 +36,6 @@ function paceLine(t, w, now) {
     .child(div().flex_1().min_w(0).child(T.paceProjection(basis, Math.round(Math.min(100, p.projected)))));
 }
 
-// O ritmo em número: quanto se gasta agora e quanto cabe até o reset sem esgotar.
-function rateLine(t, w, now) {
-  if (w.rolled || w.used >= 100) return null;
-  const p = effectivePace(w, now);
-  if (!p) return null;
-  const unit = rateUnit(p.durMs);
-  const need = fmtRate(p.needed, unit);
-  const over = p.rate != null && p.rate > p.needed;
-  const strong = (s) => div().text_color(over ? t.ansi1 : t.foreground).child(s);
-  const row = h_flex().flex_wrap().gap_x(6).text_size(11).text_color(t.dim);
-  if (p.rate == null) return row.child(T.rateEarly).child(div().child(`· ${T.fits} `)).child(strong(need));
-  return row
-    .child(div().child(p.basis === "recent" ? T.rateNow : T.rate)).child(strong(fmtRate(p.rate, unit)))
-    .child(div().child(`· ${over ? T.mustDrop : T.fits}`)).child(strong(need));
-}
-
 function card(t, w, now, stale) {
   const [title, tag] = titles(w);
   const p = Math.max(0, Math.min(100, w.used));
@@ -57,7 +43,9 @@ function card(t, w, now, stale) {
   const color = tierColor(t, tier);
   const reset = w.rolled ? null : fmtReset(w.resetsAt, now);
   const pc = effectivePace(w, now);
-  const pace = paceLine(t, w, now), rate = rateLine(t, w, now);
+  const pace = paceLine(t, w, now);
+  // o medidor só existe com ritmo e janela aberta (nem reiniciada, nem esgotada)
+  const rate = w.rolled || w.used >= 100 ? null : rateBlock(t, w, pc);
   return v_flex().id(`limit-${w.id}`).gap(6).p(10).rounded(8).border_1().border_color(t.border)
     .when(stale, (el) => el.opacity(0.7))
     .child(h_flex().gap(6).items_center()
