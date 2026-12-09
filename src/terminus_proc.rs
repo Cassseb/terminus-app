@@ -424,7 +424,9 @@ pub fn core_call(method: &str, params: &Value) -> Result<Value, String> {
 // ── quem roda o app ──
 
 /// O nome no canal do Electron: `name.replace(/[^\w.-]/g, '_')`, que no
-/// JavaScript olha cada unidade UTF-16 (um emoji vira dois `_`).
+/// JavaScript olha cada unidade UTF-16 (um emoji vira dois `_`). Só o Windows
+/// põe o nome no canal; o teste a confere em todos.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn pipe_safe(name: &str) -> String {
     name.encode_utf16()
         .map(|u| match u {
@@ -531,19 +533,20 @@ mod tests {
             format!("{}\\System32\\cmd.exe", std::env::var("SystemRoot").unwrap()),
             vec!["/d".to_owned(), "/c".to_owned(), "%SystemRoot%\\System32\\sort.exe & echo [%TERMINUS_R1_A%][%PATH%]".to_owned()],
         );
+        // o sh põe um PATH padrão quando ele falta: no Mac e no Linux sai o HOME (o cmd não inventa o PATH)
         #[cfg(unix)]
-        let (cmd, args) = ("/bin/sh".to_owned(), vec!["-c".to_owned(), "cat; printf '[%s][%s]' \"$TERMINUS_R1_A\" \"${PATH-sem}\"".to_owned()]);
+        let (cmd, args) = ("/bin/sh".to_owned(), vec!["-c".to_owned(), "cat; printf '[%s][%s]' \"$TERMINUS_R1_A\" \"${HOME-sem}\"".to_owned()]);
         let options = RunOptions {
             input: Some("linha de teste\n".into()),
             cwd: None,
             env: vec![("TERMINUS_R1_A".into(), "a".into())],
-            unset: vec!["PAT*".into()],
+            unset: vec![(if cfg!(windows) { "PAT*" } else { "HOM*" }).to_owned()],
             limit: Duration::from_secs(30),
         };
         let r = run_with_input(&cmd, &args, options).unwrap();
         assert_eq!(r["code"], 0, "{r}");
         let out = r["stdout"].as_str().unwrap().replace("\r\n", "\n");
-        // a entrada voltou, a variável chegou e o PATH saiu (com o prefixo)
+        // a entrada voltou, a variável chegou e a tirada saiu (pelo prefixo)
         #[cfg(windows)]
         assert_eq!(out, "linha de teste\n[a][%PATH%]\n");
         #[cfg(unix)]
