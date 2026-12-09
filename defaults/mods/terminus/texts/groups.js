@@ -1,11 +1,130 @@
-// Terminus: os textos do pacote G1 (o motor e os grupos no painel), em pt e en. A compilação troca
-// "__TERMINUS_LANGUAGE__" por "en" ou "pt-BR"; qualquer valor que não seja "en" vale como português.
-// Esqueleto do F1: o G1 preenche.
+// Terminus: os textos do pacote G1 (o motor das automações e os grupos no painel), em pt e en. A
+// compilação troca "__TERMINUS_LANGUAGE__" por "en" ou "pt-BR"; qualquer valor que não seja "en" vale
+// como português. As frases em português são as do Terminus em Electron (Groups.tsx e Panel.tsx da
+// 0.2.56); as do motor (os rótulos da fila, os motivos de espera) vêm do lib/automation-engine.js e
+// ficam em português nas duas línguas, como lá.
 const LANGUAGE = "__TERMINUS_LANGUAGE__";
 
-const pt = {};
+const pt = {
+  // ── a caixa do grupo (Groups.tsx: GroupHeader, OfflineMember, GroupBox) ──
+  sessions: (n) => `${n} ${n === 1 ? "sessão" : "sessões"}`,
+  online: (n, of) => `${n} de ${of} no ar`,
+  noLeader: "sem líder",
+  waitingYou: (n) => `${n} esperando você`,
+  working: (n) => `${n} trabalhando`,
+  linkTip: (name, mode) => `ligado ao grupo “${name}” — ${mode === "all" ? "todos se falam" : "só os líderes se falam"}`,
+  hiddenTag: "oculto",
+  command: "Comando geral",
+  commandTip: (leader) => `Mandar um comando para ${leader}, que divide o trabalho entre o grupo`,
+  commandPlaceholder: (leader) => `O que o grupo deve fazer? Vai para ${leader}, que divide entre todos (Enter envia)`,
+  sendToLeader: "Enviar ao líder",
+  sending: "Enviando…",
+  commandSent: (leader) => `comando geral a caminho de ${leader ?? "o líder"}`,
+  /** Por que o comando geral não vai agora (o botão diz por quê). */
+  commandWhy: {
+    noLeader: "o grupo não tem líder: escolha um na tela de Grupos para mandar o comando geral",
+    leaderOffline: (name) => `o líder (${name}) está fora do ar: o comando geral espera ele voltar`,
+    outside: (name) => `o líder (${name}) roda fora das abas deste Terminus: mande o comando geral pelo Terminus (Electron)`,
+    parked: "o Terminus (Electron) está fechado e este ainda não assumiu os grupos: nada roda agora",
+    loading: "as automações ainda não carregaram",
+  },
+  editTip: "Abrir este grupo na tela de Grupos",
+  foldOpen: "Abrir o grupo: todas as sessões",
+  foldCompact: "Resumir o grupo: só o cabeçalho e quem espera você",
+  show: "Mostrar",
+  showTip: "Voltar a mostrar este grupo no painel",
+  hide: "Ocultar",
+  hideTip: "Ocultar este grupo do painel (ele continua na busca, no rodapé dos ocultos e na tela de Grupos)",
+  offline: "fora do ar",
+  // ── as ferramentas, com dois grupos ou mais (Panel.tsx) ──
+  search: (n) => `Buscar entre ${n} grupos e as sessões`,
+  clearSearch: "limpar a busca",
+  compactAll: "Resumir todos",
+  compactAllTip: "Resumir todos os grupos: só o cabeçalho e quem espera você",
+  openAll: "Abrir todos",
+  openAllTip: "Abrir todos os grupos",
+  noMatch: (q) => `Nenhum grupo nem sessão com “${q}”.`,
+  noGroup: "Sem grupo",
+  hiddenCount: (n) => `${n} ${n === 1 ? "grupo oculto" : "grupos ocultos"}`,
+  hiddenWaiting: (n) => ` · ${n} esperando você`,
+  showChip: "mostrar",
+  showChipTip: "Mostrar de novo no painel",
+  // ── a linha da sessão (Panel.tsx: SessionRow) ──
+  leaderTag: "líder",
+  leaderTip: (group) => `líder do grupo “${group}”: recebe os comandos gerais`,
+  tempTag: "temporário",
+  tempTip: "Ajudante temporário: o líder salva o contexto e fecha este terminal quando ele entregar",
+  peerTip: "o nome pelo qual as outras sessões do grupo falam com esta",
+  personaTip: (title, description) => `persona do terminal: ${title}${description ? ` — ${description}` : ""}`,
+  queueOne: (label) => `na fila: ${label}`,
+  queueMany: (n) => `${n} ações na fila`,
+  // ── o motor (units/automation.js): o que ele responde a quem pede ──
+  readOnly: "quem manda agora é o Terminus (Electron)",
+  parked: "o Terminus (Electron) está fechado e este ainda não assumiu os grupos e os gatilhos: nada roda agora",
+  loading: "as automações ainda não carregaram",
+  outsideTabs: (names, many) => `${names} roda${many ? "m" : ""} fora das abas deste Terminus: quem manda ${many ? "nelas" : "nela"} agora é o Terminus (Electron)`,
+  notMine: "essa ação é da fila do Terminus (Electron): cancele por lá",
+  unknownOp: (op) => `operação desconhecida: ${op}`,
+};
 
-const en = {};
+const en = {
+  sessions: (n) => `${n} ${n === 1 ? "session" : "sessions"}`,
+  online: (n, of) => `${n} of ${of} online`,
+  noLeader: "no leader",
+  waitingYou: (n) => `${n} waiting for you`,
+  working: (n) => `${n} working`,
+  linkTip: (name, mode) => `linked to the group “${name}” — ${mode === "all" ? "everyone talks" : "only the leaders talk"}`,
+  hiddenTag: "hidden",
+  command: "Group command",
+  commandTip: (leader) => `Send a command to ${leader}, who splits the work across the group`,
+  commandPlaceholder: (leader) => `What should the group do? It goes to ${leader}, who splits it (Enter sends)`,
+  sendToLeader: "Send to the leader",
+  sending: "Sending…",
+  commandSent: (leader) => `group command on its way to ${leader ?? "the leader"}`,
+  commandWhy: {
+    noLeader: "the group has no leader: pick one in the Groups screen to send a group command",
+    leaderOffline: (name) => `the leader (${name}) is offline: the group command waits for them`,
+    outside: (name) => `the leader (${name}) runs outside this Terminus's tabs: send the group command from Terminus (Electron)`,
+    parked: "Terminus (Electron) is closed and this one hasn't taken over the groups yet: nothing runs now",
+    loading: "automations haven't loaded yet",
+  },
+  editTip: "Open this group in the Groups screen",
+  foldOpen: "Open the group: every session",
+  foldCompact: "Collapse the group: only the header and who's waiting for you",
+  show: "Show",
+  showTip: "Show this group in the panel again",
+  hide: "Hide",
+  hideTip: "Hide this group from the panel (it stays in search, in the hidden footer and in the Groups screen)",
+  offline: "offline",
+  search: (n) => `Search ${n} groups and their sessions`,
+  clearSearch: "clear the search",
+  compactAll: "Collapse all",
+  compactAllTip: "Collapse every group: only the header and who's waiting for you",
+  openAll: "Open all",
+  openAllTip: "Open every group",
+  noMatch: (q) => `No group or session matches “${q}”.`,
+  noGroup: "No group",
+  hiddenCount: (n) => `${n} hidden ${n === 1 ? "group" : "groups"}`,
+  hiddenWaiting: (n) => ` · ${n} waiting for you`,
+  showChip: "show",
+  showChipTip: "Show in the panel again",
+  leaderTag: "leader",
+  leaderTip: (group) => `leader of the group “${group}”: gets the group commands`,
+  tempTag: "temporary",
+  tempTip: "Temporary helper: the leader saves its context and closes this terminal when it delivers",
+  peerTip: "the name the other sessions in the group use to talk to this one",
+  personaTip: (title, description) => `terminal persona: ${title}${description ? ` — ${description}` : ""}`,
+  queueOne: (label) => `queued: ${label}`,
+  queueMany: (n) => `${n} actions queued`,
+  readOnly: "Terminus (Electron) is in charge now",
+  parked: "Terminus (Electron) is closed and this one hasn't taken over groups and triggers yet: nothing runs now",
+  loading: "automations haven't loaded yet",
+  outsideTabs: (names, many) => `${names} run${many ? "" : "s"} outside this Terminus's tabs: Terminus (Electron) is in charge of ${many ? "them" : "it"} now`,
+  notMine: "that action is in Terminus (Electron)'s queue: cancel it there",
+  unknownOp: (op) => `unknown operation: ${op}`,
+};
 
 export const IS_EN = LANGUAGE === "en";
-export const T = IS_EN ? en : pt;
+export const G = IS_EN ? en : pt;
+export const T = G;
+export const byLanguage = { pt, en };

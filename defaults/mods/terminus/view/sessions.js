@@ -1,11 +1,18 @@
 // A coluna das sessões, na ordem do retrato: o ponto de estado, o nome, o tempo, o custo, os
 // chips (modelo, esforço, modo), o contexto, a pasta e o branch, e a pendência.
+// Com grupos (G1), as sessões entram nas caixas deles (view/groups.js), o líder primeiro, e depois vêm
+// as "Sem grupo"; a linha ganha a marca de líder, a persona, o "temporário", o @nome e o "na fila: …".
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { T } from "../texts.js";
+import { G } from "../texts/groups.js";
 import { fmtUsd, ctxTier, splitModelLabel } from "../lib/format.js";
+import { personaById } from "../lib/personas.js";
+import { currentService } from "../service.js";
 import { tierColor, chip, stateDot, stateColor, bar, ago, span, section } from "./parts.js";
 import { pendingCard, pruneCards } from "./card.js";
+import { groupsView } from "./groups.js";
+import { groupColor, queueChip } from "./groups-calc.js";
 
 // O que a sessão está fazendo, em palavras (o Claude Code diz "input needed" por dentro; aqui vale o que a pessoa tem a fazer).
 function stateText(s, now) {
@@ -77,13 +84,31 @@ function gitBits(t, git) {
     .when(git.behind > 0, (el) => el.child(div().child(`↓${git.behind}`)));
 }
 
-function row(t, s, now) {
+// A marca do grupo depois do nome: ★ líder, a persona (a do líder já está na coroa), "temporário".
+function groupTags(t, s, snap) {
+  const g = s.group;
+  if (!g) return [];
+  const out = [];
+  if (g.leader) out.push(h_flex().id(`session-${s.id}-leader`).gap(3).items_center().flex_none().px(5).py(1).rounded(4).bg(groupColor(t, g.color) + "22")
+    .text_size(10).text_color(groupColor(t, g.color)).tooltip(G.leaderTip(g.name)).child(`★ ${G.leaderTag}`));
+  if (g.persona && g.persona !== "lider") {
+    const p = snap?.personas?.find((x) => x.id === g.persona) ?? personaById(g.persona);
+    out.push(div().id(`session-${s.id}-persona`).flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted)
+      .tooltip(p ? G.personaTip(p.title, p.description) : g.persona).child(p?.title ?? g.persona));
+  }
+  if (g.temp) out.push(div().id(`session-${s.id}-temp`).flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.dim)
+    .tooltip(G.tempTip).child(G.tempTag));
+  return out;
+}
+
+function row(t, s, now, snap) {
   const st = stateText(s, now);
   const stColor = st.color === "error" ? t.ansi1 : stateColor(t, st.color);
   const since = s.since ? ago(s.since, now) : "";
   const pct = s.ctx?.pct;
   const tier = ctxTier(pct);
   const waiting = s.state === "waiting" || Boolean(s.pending);
+  const queued = queueChip(G, s.queue);
   return v_flex().id(`session-${s.id}`).gap(5).px(10).py(8).rounded(8)
     .when(waiting, (el) => el.bg(t.blocked + "14"))
     .hover((el) => el.bg(t.hover))
@@ -91,14 +116,22 @@ function row(t, s, now) {
     .child(h_flex().gap(8).items_center()
       .child(stateDot(t, waiting ? "waiting" : s.state))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(s.state === "idle" && !waiting ? t.muted : t.foreground).child(s.name))
+      .children(groupTags(t, s, snap))
       .when(s.cost?.usd != null, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child(fmtUsd(s.cost.usd)))))
-    .child(h_flex().gap(6).pl(16).text_size(11.5).text_color(stColor)
-      .child(div().min_w(0).truncate().child(st.text + (since && since !== "agora" && since !== "now" ? ` · ${since}` : ""))))
+    .child(h_flex().gap(6).pl(16).text_size(11.5).text_color(stColor).min_w(0)
+      .child(div().min_w(0).truncate().child(st.text + (since && since !== "agora" && since !== "now" ? ` · ${since}` : "")))
+      // a fila do motor: "na fila: aviso do grupo …", e por que ainda espera
+      .when(Boolean(queued), (el) => el.child(h_flex().id(`session-${s.id}-queue`).gap(3).items_center().min_w(0).flex_shrink().px(5).rounded(4).bg(t.raised)
+        .text_size(10.5).text_color(t.muted).tooltip(queued.tip)
+        .child(div().flex_none().text_color(t.ansi3).child("ϟ"))
+        .child(div().min_w(0).truncate().child(queued.text + (queued.why ? ` · ${queued.why}` : ""))))))
     .child(h_flex().pl(16).gap(5).flex_wrap().items_center().children(chips(t, s)))
     .child(h_flex().pl(16).gap(10).items_center().min_w(0)
       .when(pct != null, (el) => el.child(h_flex().gap(6).items_center().flex_none()
         .child(div().w(56).child(bar(t, pct, tierColor(t, tier), 3)))
         .child(div().text_size(11.5).text_color(tierColor(t, tier)).child(`${Math.round(pct)}%`))))
+      // o @nome pelo qual as outras sessões do grupo falam com esta
+      .when(Boolean(s.group && s.peer), (el) => el.child(div().id(`session-${s.id}-peer`).flex_none().max_w(120).truncate().text_size(11.5).text_color(t.muted).tooltip(G.peerTip).child(`@${s.peer}`)))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(s.dirName ?? ""))
       .when(Boolean(s.git), (el) => el.child(gitBits(t, s.git))));
 }
@@ -136,15 +169,41 @@ export function sessionsView(t, snap, now, actions) {
   const box = v_flex().gap(2).px(4).pb(6).flex_none()
     .child(div().px(4).child(section(t, T.sessions, counts(t, snap.counts))));
   if (!list.length) {
-    return box.child(v_flex().gap(4).items_center().px(12).py(24)
+    box.child(v_flex().gap(4).items_center().px(12).py(24)
       .child(div().text_size(13).text_color(t.muted).child(T.noSessions))
       .child(div().text_size(11.5).text_color(t.dim).text_center().child(T.noSessionsHint)));
   }
-  for (const s of list) {
-    box.child(row(t, s, now));
-    if (s.pending) box.child(pendingBox(t, s, snap, actions));
+  // a linha de cada sessão, com o cartão de resposta logo abaixo
+  const rowOf = (s) => (s.pending ? [row(t, s, now, snap), pendingBox(t, s, snap, actions)] : [row(t, s, now, snap)]);
+  // os grupos (G1): as sessões nas caixas deles, os fora do ar no lugar, depois as sem grupo
+  let grouped = null;
+  try {
+    grouped = groupsView(t, { snap, now, mode: currentService()?.mode ?? null, row: rowOf }, groupActions(actions));
+  } catch (e) {
+    console.log(`terminus: os grupos falharam: ${e?.message ?? e}`);
   }
+  if (grouped) return box.child(grouped);
+  for (const s of list) box.children(rowOf(s));
   return box;
+}
+
+/**
+ * As ações das caixas dos grupos: as que o painel der, senão as do serviço (3.5: qualquer tela pede
+ * sem guardar `cx`). `selectGroup` marca o grupo que a tela de Grupos (G4) abre: `svc.groupsSelected`
+ * e o evento `groups.select`.
+ */
+function groupActions(actions) {
+  const svc = currentService();
+  return {
+    ...actions,
+    request: actions?.request ?? ((op, payload) => (svc ? svc.request(op, payload) : Promise.resolve({ error: G.loading }))),
+    openManager: actions?.openManager ?? ((tab) => svc?.openManager(tab)),
+    selectGroup: actions?.selectGroup ?? ((groupId) => {
+      if (!svc) return;
+      svc.groupsSelected = groupId;
+      svc.emit("groups.select", { groupId });
+    }),
+  };
 }
 
 export function totalsLine(snap) {
