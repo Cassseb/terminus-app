@@ -193,9 +193,18 @@ fn write_out(language: &str, path: &str, text: &str) -> String {
     rel
 }
 
+/// Terminus's own shipped files. Builds with upstream's names leave them out:
+/// upstream's tests load every shipped mod, and the panel imports the
+/// `terminus` host module those builds don't have.
+const OURS: &[&str] = &["defaults/mods/terminus/", "defaults/mods/workspace-chrome/terminus.svg"];
+
 /// The generated English line that embeds `path` (relative to the package)
-/// as `rel`; the Portuguese one goes to `finish`.
+/// as `rel`; the Portuguese one goes to `finish`. Empty: not embedded.
 pub fn entry(rel: &str, path: &str, file: &Path) -> String {
+    if upstream() && OURS.iter().any(|ours| path.starts_with(ours)) {
+        PT_LINES.lock().unwrap().push(String::new());
+        return String::new();
+    }
     let original = line(rel, "CARGO_MANIFEST_DIR", path);
     let (en, pt) = lines(rel, path, file, original);
     PT_LINES.lock().unwrap().push(pt);

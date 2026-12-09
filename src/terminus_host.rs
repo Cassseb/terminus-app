@@ -190,7 +190,7 @@ mod tests {
         let path = file.to_str().unwrap();
         assert_eq!(read_tail(path, 1 << 20).unwrap().as_deref(), Some("first line\nsecond line\nthird\n"));
         assert_eq!(read_tail(path, 14).unwrap().as_deref(), Some("third\n"));
-        assert_eq!(file_info(path).unwrap().unwrap()["size"], 30);
+        assert_eq!(file_info(path).unwrap().unwrap()["size"], 29);
         let listed = list_files(dir.to_str().unwrap()).unwrap().unwrap();
         assert_eq!(listed[0]["name"], "t.jsonl");
         assert_eq!(read_tail(dir.join("none").to_str().unwrap(), 10).unwrap(), None);
