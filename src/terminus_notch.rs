@@ -13,7 +13,8 @@
 //!   mod's command) too.
 //! - Settings in the app's shared.json: `terminus.notch` ("off" turns it
 //!   off), `terminus.notch.layout` (top, symbol, side, float),
-//!   `terminus.notch.hotkey`, `terminus.notch.float` (where the floating one was left).
+//!   `terminus.notch.hotkey`, `terminus.notch.screen` ("cursor", the default,
+//!   or 1, 2… from the left), `terminus.notch.float` (where the floating one was left).
 //!
 //! Windows and macOS (`win.rs`, `mac.rs`: placing, showing, the hotkey);
 //! elsewhere it doesn't open.
@@ -30,10 +31,10 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
-#[path = "win.rs"]
+#[path = "terminus_notch/win.rs"]
 mod native;
 #[cfg(target_os = "macos")]
-#[path = "mac.rs"]
+#[path = "terminus_notch/mac.rs"]
 mod native;
 #[cfg(not(any(windows, target_os = "macos")))]
 mod native {
@@ -44,6 +45,7 @@ mod native {
     pub fn handle(_: &gpui::Window) -> Option<Handle> { None }
     pub fn prepare(_: Handle) {}
     pub fn screen_at_cursor() -> Option<Screen> { None }
+    pub fn screens() -> Vec<Screen> { Vec::new() }
     pub fn screen_of(_: Handle) -> Option<Screen> { None }
     pub fn place(_: Handle, _: &Screen, _: Rel) {}
     pub fn set_shown(_: Handle, _: bool) {}
@@ -60,13 +62,14 @@ const KEY_ON: &str = "terminus.notch";
 const KEY_LAYOUT: &str = "terminus.notch.layout";
 const KEY_HOTKEY: &str = "terminus.notch.hotkey";
 const KEY_FLOAT: &str = "terminus.notch.float";
+const KEY_SCREEN: &str = "terminus.notch.screen";
 const DEFAULT_HOTKEY: &str = "ctrl-alt-z";
 
 /// The concave corners that join the body to the screen's edge (the Electron app's `--fillet`).
 pub const FILLET: f32 = 14.0;
 /// The collapsed bar's height (the Electron app's `--bar-h` is 40).
 pub const BAR_H: f32 = 38.0;
-const TOP_BAR_W: f32 = 560.0;
+const TOP_BAR_W: f32 = 660.0;
 const SYMBOL_W: f32 = 54.0;
 const OPEN_W: f32 = 760.0;
 const OPEN_H: f32 = 600.0;
@@ -254,6 +257,9 @@ pub enum Action {
     Open,
     Close,
     Layout(Layout),
+    /// 1, 2… from the left; 0: the pointer's.
+    Screen(usize),
+    NextScreen,
 }
 
 impl Action {
@@ -268,6 +274,9 @@ impl Action {
             "off" => Self::Off,
             "open" => Self::Open,
             "close" => Self::Close,
+            "screen" | "screen-next" => Self::NextScreen,
+            "screen-cursor" => Self::Screen(0),
+            other if other.starts_with("screen-") => Self::Screen(other["screen-".len()..].parse().ok().filter(|n| (1..=9).contains(n))?),
             other => Self::Layout(Layout::parse(other.strip_prefix("layout-").or_else(|| other.strip_prefix("layout:"))?)?),
         })
     }
@@ -283,10 +292,11 @@ struct Info {
     layout: Layout,
     hotkey: String,
     hotkey_ok: Option<bool>,
+    screens: usize,
 }
 
 thread_local! {
-    static INFO: RefCell<Info> = RefCell::new(Info { shown: false, open: false, layout: Layout::Top, hotkey: String::new(), hotkey_ok: None });
+    static INFO: RefCell<Info> = RefCell::new(Info { shown: false, open: false, layout: Layout::Top, hotkey: String::new(), hotkey_ok: None, screens: 1 });
     static NOTCH: RefCell<Option<WindowHandle<NotchView>>> = const { RefCell::new(None) };
     static MAIN_WINDOWS: RefCell<Vec<WindowId>> = const { RefCell::new(Vec::new()) };
 }
@@ -313,6 +323,12 @@ fn saved_float() -> Option<(f32, f32)> {
     Some((a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32))
 }
 
+/// The screen the notch goes to: the chosen one (`terminus.notch.screen`, 1 = the leftmost), else the pointer's.
+fn pick_screen() -> Option<Screen> {
+    let chosen = shared_str(KEY_SCREEN).and_then(|s| s.parse::<usize>().ok()).filter(|n| *n >= 1);
+    chosen.and_then(|n| native::screens().into_iter().nth(n - 1)).or_else(native::screen_at_cursor)
+}
+
 fn hotkey() -> Hotkey {
     shared_str(KEY_HOTKEY).and_then(|s| Hotkey::parse(&s)).or_else(|| Hotkey::parse(DEFAULT_HOTKEY)).expect("the default hotkey parses")
 }
@@ -336,6 +352,7 @@ pub fn state() -> Value {
             "bar": BAR_H,
             "hotkey": key,
             "hotkeyOk": i.hotkey_ok,
+            "screens": i.screens,
         })
     })
 }
@@ -450,6 +467,11 @@ fn run(action: Action, cx: &mut App) {
         Action::On | Action::Show => update_view(cx, |v, window, cx| v.set_hidden(false, window, cx)),
         Action::Toggle => update_view(cx, |v, window, cx| v.set_hidden(!v.hidden, window, cx)),
         Action::Hide => update_view(cx, |v, window, cx| v.set_hidden(true, window, cx)),
+        Action::Screen(n) => {
+            mods::set_shared(KEY_SCREEN.into(), if n == 0 { json!("cursor") } else { json!(n.to_string()) });
+            update_view(cx, |v, window, cx| v.set_screen(n, window, cx));
+        }
+        Action::NextScreen => update_view(cx, |v, window, cx| v.next_screen(window, cx)),
         Action::Open => update_view(cx, |v, window, cx| v.set_open(true, window, cx)),
         Action::Close => update_view(cx, |v, window, cx| v.set_open(false, window, cx)),
     }
@@ -563,7 +585,7 @@ impl NotchView {
             _subscriptions: Vec::new(),
         };
         this.load(window, cx);
-        this.screen = native::screen_at_cursor().or_else(|| this.handle.and_then(native::screen_of));
+        this.screen = pick_screen().or_else(|| this.handle.and_then(native::screen_of));
         this._subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             // The keyboard went elsewhere with the pointer away: close.
             if !window.is_window_active() && !this.hovered && this.open {
@@ -603,7 +625,9 @@ impl NotchView {
 
     /// Tells the mod (`notch()`) and redraws it.
     fn publish(&mut self, cx: &mut Context<Self>) {
+        let screens = native::screens().len().max(1);
         INFO.with_borrow_mut(|i| {
+            i.screens = screens;
             i.shown = !self.hidden;
             i.open = self.open;
             i.layout = self.layout;
@@ -646,7 +670,10 @@ impl NotchView {
             for op in ops {
                 match op {
                     Op::Prepare => native::prepare(h),
-                    Op::Place(screen, rel) => native::place(h, &screen, rel),
+                    Op::Place(screen, rel) => {
+                        tracing::info!("terminus notch: placed at {rel:?} on {:?} (scale {})", screen.work, screen.scale);
+                        native::place(h, &screen, rel);
+                    }
                     Op::Show(shown) => native::set_shown(h, shown),
                 }
             }
@@ -677,8 +704,8 @@ impl NotchView {
         self.open = false;
         self.hovered = false;
         if !hidden {
-            // Back on the screen the pointer is on.
-            if let Some(screen) = native::screen_at_cursor() {
+            // Back on the chosen screen, or the one the pointer is on.
+            if let Some(screen) = pick_screen() {
                 self.screen = Some(screen);
             }
             self.relayout(window, cx);
@@ -688,6 +715,30 @@ impl NotchView {
             self.publish(cx);
         }
         self.flush(window, cx);
+    }
+
+    /// To screen `n` (1 = the leftmost); 0: the pointer's.
+    fn set_screen(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let screen = if n == 0 { native::screen_at_cursor() } else { native::screens().into_iter().nth(n - 1) };
+        if let Some(screen) = screen {
+            self.screen = Some(screen);
+            self.open = false;
+            self.relayout(window, cx);
+        }
+    }
+
+    /// To the next screen to the right (the first after the last), and keeps it.
+    fn next_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let all = native::screens();
+        if all.len() < 2 {
+            return;
+        }
+        let now = self.screen.as_ref().and_then(|s| all.iter().position(|x| x.key == s.key)).unwrap_or(0);
+        let next = (now + 1) % all.len();
+        mods::set_shared(KEY_SCREEN.into(), json!((next + 1).to_string()));
+        self.screen = Some(all[next].clone());
+        self.open = false;
+        self.relayout(window, cx);
     }
 
     fn hover(&mut self, hovered: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -811,7 +862,8 @@ impl Render for NotchView {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // Not `super::*`: gpui's `test` attribute would shadow the standard one.
+    use super::{Action, BAR_H, FILLET, FLOAT_TOP, Hotkey, Key, Layout, OPEN_H, OPEN_W, Rel, SIDE_TAB, SYMBOL_W, TOP_BAR_W, frame};
 
     #[test]
     fn the_bar_hangs_centered_from_the_top_and_opens_wider_and_taller() {
@@ -865,5 +917,9 @@ mod tests {
         assert_eq!(Action::parse("layout:symbol"), Some(Action::Layout(Layout::Symbol)));
         assert_eq!(Action::parse("layout-nowhere"), None);
         assert_eq!(Action::parse("sideways"), None);
+        assert_eq!(Action::parse("notch-screen-next"), Some(Action::NextScreen));
+        assert_eq!(Action::parse("screen-2"), Some(Action::Screen(2)));
+        assert_eq!(Action::parse("screen-cursor"), Some(Action::Screen(0)));
+        assert_eq!(Action::parse("screen-0"), None);
     }
 }

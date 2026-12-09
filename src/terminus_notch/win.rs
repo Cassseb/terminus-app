@@ -7,7 +7,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::c_void;
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, ReleaseCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -86,6 +87,23 @@ fn window_rect(h: Handle) -> Option<RECT> {
 pub fn screen_at_cursor() -> Option<Screen> {
     let p = cursor()?;
     screen_of_monitor(unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY) })
+}
+
+unsafe extern "system" fn monitor_found(m: HMONITOR, _: *mut c_void, _: *mut RECT, list: isize) -> i32 {
+    // SAFETY: `list` is the Vec that `screens` lends for the length of the call.
+    unsafe { (*(list as *mut Vec<HMONITOR>)).push(m) };
+    1
+}
+
+/// Every screen, from the left.
+pub fn screens() -> Vec<Screen> {
+    let mut list: Vec<HMONITOR> = Vec::new();
+    unsafe {
+        EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(monitor_found), &mut list as *mut Vec<HMONITOR> as isize);
+    }
+    let mut all: Vec<Screen> = list.into_iter().filter_map(screen_of_monitor).collect();
+    all.sort_by(|a, b| a.work[0].total_cmp(&b.work[0]).then(a.work[1].total_cmp(&b.work[1])));
+    all
 }
 
 pub fn screen_of(h: Handle) -> Option<Screen> {
@@ -175,6 +193,8 @@ pub fn register_hotkey(k: Hotkey, tx: async_channel::Sender<()>) -> Result<(), S
                 return;
             }
             let _ = ready_tx.send(Ok(()));
+            // Where WM_HOTKEY arrives (the log tells it, for a test that posts one).
+            tracing::info!("terminus notch: the hotkey thread is {}", GetCurrentThreadId());
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 if msg.message == WM_HOTKEY && tx.send_blocking(()).is_err() {

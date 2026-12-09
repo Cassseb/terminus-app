@@ -29,8 +29,8 @@ export function listFiles(dir: string): Promise<{ name: string; size: number; mt
 /** For each pid: whether it runs, and its start (Windows: the FILETIME, as in ~/.claude/sessions; elsewhere null). */
 export function processes(pids: number[]): Promise<Record<string, { alive: boolean; start: string | null }>>;
 /** The notch (a window above every program): its state, or null where the app has none. */
-export function notch(): { supported: boolean; on: boolean; shown: boolean; open: boolean; layout: "top" | "symbol" | "side" | "float"; edge: "left" | "right"; fillet: number; bar: number; hotkey: string; hotkeyOk: boolean | null } | null;
-/** Asks the notch to: toggle, show, hide, on, off, open, close, layout-top|symbol|side|float. False when it isn't one of these, or there is no notch. */
+export function notch(): { supported: boolean; on: boolean; shown: boolean; open: boolean; layout: "top" | "symbol" | "side" | "float"; edge: "left" | "right"; fillet: number; bar: number; hotkey: string; hotkeyOk: boolean | null; screens: number } | null;
+/** Asks the notch to: toggle, show, hide, on, off, open, close, layout-top|symbol|side|float, screen-next, screen-1…9, screen-cursor. False when it isn't one of these, or there is no notch. */
 export function notchAction(action: string): boolean;
 "#;
 

@@ -28,6 +28,8 @@ const TX = IS_EN
       layouts: { top: "Top bar", symbol: "Symbol only", side: "Side", float: "Floating" },
       layoutTip: "How the notch shows",
       hide: (key) => `Hide (${key})`,
+      nextScreen: "Other screen",
+      nextScreenTip: "Move the notch to the next screen (it stays there)",
       off: "Turn off",
       offTip: "Turn the notch off: the Notch button in the panel turns it back on",
       buttonOn: "Notch",
@@ -48,6 +50,8 @@ const TX = IS_EN
       layouts: { top: "Barra no topo", symbol: "Só o símbolo", side: "Na lateral", float: "Flutuante" },
       layoutTip: "Como o notch aparece",
       hide: (key) => `Ocultar (${key})`,
+      nextScreen: "Outra tela",
+      nextScreenTip: "Levar o notch para a próxima tela (ele fica nela)",
       off: "Desligar",
       offTip: "Desligar o notch: o botão Notch do painel liga de novo",
       buttonOn: "Notch",
@@ -252,6 +256,7 @@ function footer(c, st) {
   return h_flex().h(32).flex_none().px(8).gap(2).items_center().border_t(1).border_color(c.line)
     .children(LAYOUTS.map((l) => button(`notch-layout-${l}`, TX.layouts[l], st.layout === l, `layout-${l}`, TX.layoutTip)))
     .child(div().flex_1())
+    .when((st.screens ?? 1) > 1, (el) => el.child(button("notch-screen", TX.nextScreen, false, "screen-next", TX.nextScreenTip)))
     .child(button("notch-hide", TX.hide(st.hotkey), false, "hide"))
     .child(button("notch-off", TX.off, false, "off", TX.offTip));
 }

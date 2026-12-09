@@ -87,7 +87,7 @@ pub fn prepare(h: Handle) {
 }
 
 /// Every screen: itself, its frame and its visible frame (without the menu bar and the Dock).
-fn screens() -> Vec<(*mut AnyObject, CgRect, CgRect)> {
+fn screens_raw() -> Vec<(*mut AnyObject, CgRect, CgRect)> {
     // SAFETY: NSScreen's class methods and NSArray, on the main thread.
     unsafe {
         let list: *mut AnyObject = msg_send![class!(NSScreen), screens];
@@ -115,7 +115,7 @@ fn screen_from(s: &(*mut AnyObject, CgRect, CgRect)) -> Screen {
 }
 
 fn screen_at(p: CgPoint) -> Option<Screen> {
-    let all = screens();
+    let all = screens_raw();
     all.iter().find(|s| s.1.contains(p)).or(all.first()).map(screen_from)
 }
 
@@ -127,6 +127,13 @@ fn mouse() -> CgPoint {
 fn frame(h: Handle) -> CgRect {
     // SAFETY: the notch's NSPanel.
     unsafe { msg_send![ns_window(h), frame] }
+}
+
+/// Every screen, from the left.
+pub fn screens() -> Vec<Screen> {
+    let mut all: Vec<Screen> = screens_raw().iter().map(screen_from).collect();
+    all.sort_by(|a, b| a.work[0].total_cmp(&b.work[0]).then(b.work[1].total_cmp(&a.work[1])));
+    all
 }
 
 pub fn screen_at_cursor() -> Option<Screen> {
