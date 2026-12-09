@@ -12,9 +12,9 @@ use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HM
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, ReleaseCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetCursorPos, GetMessageW, GetWindowRect, HWND_TOPMOST, IsWindowVisible, MSG, PostMessageW, SC_MOVE, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_HOTKEY, WM_SYSCOMMAND, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_POPUP,
+    GWL_STYLE, GetCursorPos, GetMessageW, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsWindowVisible, MSG, PostMessageW, SC_MOVE, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_HOTKEY, WM_SYSCOMMAND,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
 };
 
 pub type Handle = isize;
@@ -42,7 +42,11 @@ pub fn handle(window: &gpui::Window) -> Option<Handle> {
 pub fn prepare(h: Handle) {
     let w = hwnd(h);
     unsafe {
-        SetWindowLongPtrW(w, GWL_STYLE, (WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) as isize);
+        // Keeps WS_VISIBLE: the style replaced whole without it, Windows neither
+        // draws the window nor sends it the pointer (IsWindowVisible is false),
+        // though GPUI showed it.
+        let shown = GetWindowLongPtrW(w, GWL_STYLE) as u32 & WS_VISIBLE;
+        SetWindowLongPtrW(w, GWL_STYLE, (WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | shown) as isize);
         SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         let round = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &round as *const u32 as *const c_void, 4);
