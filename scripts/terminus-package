@@ -6,6 +6,8 @@
 #
 # Linux, Windows (Git Bash): a folder `terminus` with the program, its icon,
 # the licenses and TERMINUS-NOTICE.md. macOS: Terminus.app, signed ad hoc.
+# Beside the program, terminus-agent: the agents' side without Node (the mail's
+# MCP server and the Claude Code hooks, crates/terminus-agent).
 # The names must match src/brand.rs: the updater looks for `terminus.svg`
 # beside the program and for `terminus/` (or Terminus.app) in the tarball.
 set -euo pipefail
@@ -32,6 +34,8 @@ for notice in LICENSE THIRD-PARTY-NOTICES TERMINUS-NOTICE.md; do
 done
 # Only release builds update themselves (src/update.rs).
 HERDR_APP_RELEASE=1 cargo build --release --locked
+# Its own build: the app's dependencies keep only the app's features.
+cargo build --release --locked -p terminus-agent
 
 if [[ $os == linux ]]; then export TMPDIR=${TMPDIR:-/var/tmp}; fi
 work=$(mktemp -d)
@@ -42,6 +46,7 @@ if [[ $os == linux || $os == windows ]]; then
   dir="$work/terminus"
   mkdir -p "$dir"
   if [[ $os == windows ]]; then cp "$bin/herdr-app.exe" "$dir/terminus.exe"; else cp "$bin/herdr-app" "$dir/terminus"; fi
+  if [[ $os == windows ]]; then cp "$bin/terminus-agent.exe" "$dir/terminus-agent.exe"; else cp "$bin/terminus-agent" "$dir/terminus-agent"; fi
   cp assets/terminus/terminus.svg "$dir/terminus.svg"
   cp LICENSE THIRD-PARTY-NOTICES TERMINUS-NOTICE.md "$dir/"
   tar -czf "$out" -C "$work" terminus
@@ -50,6 +55,7 @@ else
   app="$work/Terminus.app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cp "$bin/herdr-app" "$app/Contents/MacOS/Terminus"
+  cp "$bin/terminus-agent" "$app/Contents/MacOS/terminus-agent"
   cp assets/terminus/Terminus.icns "$app/Contents/Resources/Terminus.icns"
   cp LICENSE THIRD-PARTY-NOTICES TERMINUS-NOTICE.md "$app/Contents/Resources/"
   cat > "$app/Contents/Info.plist" <<PLIST

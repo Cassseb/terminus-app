@@ -1,0 +1,12 @@
+[package]
+name = "terminus-agent"
+version = "0.1.0"
+description = "Terminus: o lado dos agentes, sem Node — o servidor MCP do correio e os ganchos do Claude Code"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# preserve_order: as chaves na ordem em que chegaram, como no JSON.parse do Node
+# (no app ele já vem ligado pelo gpui-pre: nada muda lá).
+serde_json = { version = "1", features = ["preserve_order"] }
