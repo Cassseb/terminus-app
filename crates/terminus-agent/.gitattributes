@@ -1,0 +1,2 @@
+# As cópias do Electron ficam com LF em todo sistema: a paridade confere o sha256 delas.
+parity/electron/*.cjs text eol=lf

@@ -38,6 +38,7 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
 | `Cargo.toml` (Windows features) | a second `windows-sys` entry, for the `terminus` host module, apart from upstream's list: named pipes, file system, security, I/O, ToolHelp, the user's name, the machine's (process status, system information), and the notch's window (GDI monitors, DWM corners, per-monitor DPI) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
+| `crates/terminus-agent/` | new: the agents' side of Terminus (the `terminus` MCP server and the Claude Code hooks), the Electron scripts' protocol as one binary |
 | `scripts/terminus-install-windows.ps1` | new: installs the CI's app and core packages for the current Windows user (Programs\\terminus, Programs\\terminus-core, Start menu, PATH) |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |
 | `.github/workflows/terminus.yml` | new: our CI (a branch run keeps its packages in drafts of its own, `ci-windows-<branch>`) |

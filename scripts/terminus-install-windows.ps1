@@ -1,7 +1,9 @@
 # Terminus: installs a built Terminus for the current Windows user, from the packages the CI makes
 # (terminus-windows-x86_64.tar.gz and terminus-core-windows-x86_64.zip, already extracted):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File terminus-install-windows.ps1 -App <dir> -Core <dir>
-# -App holds terminus.exe; -Core holds terminus-core.exe (and conpty\). The app goes to
+# -App holds terminus.exe (and terminus-agent.exe, the agents' side: the mail's MCP server and
+# the Claude Code hooks, which the doctor's launchers call); -Core holds terminus-core.exe (and
+# conpty\). The app goes to
 # %LOCALAPPDATA%\Programs\terminus, the core to %LOCALAPPDATA%\Programs\terminus-core (where the app
 # looks for it), a "Terminus" shortcut to the Start menu, and both folders to the user's PATH.
 # Herdr's and Terminus (Electron)'s installations are left alone: other folders, other names.
@@ -80,4 +82,5 @@ try {
 } finally {
     $key.Close()
 }
-Write-Host "Installed Terminus in $appDir and terminus-core in $coreDir; Start menu: Terminus."
+$agent = if (Test-Path -LiteralPath (Join-Path $appDir "terminus-agent.exe")) { " (with terminus-agent.exe)" } else { "" }
+Write-Host "Installed Terminus in $appDir$agent and terminus-core in $coreDir; Start menu: Terminus."
