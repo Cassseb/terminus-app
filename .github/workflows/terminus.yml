@@ -122,6 +122,8 @@ jobs:
     defaults:
       run:
         shell: bash
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,18 +189,28 @@ jobs:
           if (Test-Path (Join-Path $HOME ".config\herdr-app")) { throw "a herdr-app folder exists" }
           # `ls` failed on purpose (no window): its exit code is not this step's.
           exit 0
-      # The account's artifact quota can be full: the build and the smoke test decide.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
-        with:
-          name: terminus-windows-x86_64
-          path: dist/terminus-windows-x86_64.tar.gz
-          retention-days: 14
+      # The account's artifact quota is full: the package goes to a draft
+      # release of this private repository (never published, visible only to
+      # the repository's people), replaced on every push to main.
+      - name: Draft release (ci-windows)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .tag_name == "ci-windows") | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          gh release create ci-windows dist/terminus-windows-x86_64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Terminus CI (Windows) ${GITHUB_SHA::7}" \
+            --notes "Rascunho da CI, nunca publicado: o pacote do app para Windows do commit $GITHUB_SHA, para provas. Substituído a cada envio na main."
 
   build-macos:
     if: github.event_name == 'workflow_dispatch' && inputs.macos
     runs-on: macos-15
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -217,10 +229,18 @@ jobs:
           mkdir -p smoke && tar -xzf dist/terminus-macos-aarch64.tar.gz -C smoke
           v=$(smoke/Terminus.app/Contents/MacOS/Terminus --version); echo "version: $v"
           case "$v" in "terminus "*) ;; *) echo "expected 'terminus <version>'"; exit 1 ;; esac
-      # The account's artifact quota can be full: the build and the smoke test decide.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
-        with:
-          name: terminus-macos-aarch64
-          path: dist/terminus-macos-aarch64.tar.gz
-          retention-days: 14
+      # The account's artifact quota is full: the package goes to a draft
+      # release of this private repository (never published, visible only to
+      # the repository's people), replaced on every push to main.
+      - name: Draft release (ci-macos)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .tag_name == "ci-macos") | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          gh release create ci-macos dist/terminus-macos-aarch64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Terminus CI (Mac) ${GITHUB_SHA::7}" \
+            --notes "Rascunho da CI, nunca publicado: o pacote do app para Mac do commit $GITHUB_SHA, para provas. Substituído a cada envio na main."
