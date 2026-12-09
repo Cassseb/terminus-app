@@ -64,6 +64,37 @@ export function functionText(src, name) {
   return lines.slice(start, end + 1).join('\n');
 }
 
+/**
+ * O texto de uma declaração `const` (ou `export const`) do topo do arquivo, com o comentário logo acima: a linha
+ * `const NOME …;` sozinha, ou, numa declaração de várias linhas, até a primeira linha da coluna 0 que fecha (`}`,
+ * `]` ou `)`) e termina com `;`. S4: as constantes que as funções copiadas usam (`num`, `RULE`…) e os dados dos
+ * testes copiados (`meta`, `PERM`…) — a entrada lista os nomes em `consts`.
+ */
+export function constText(src, name) {
+  const lines = norm(src).split('\n');
+  const re = new RegExp(`^(?:export )?const ${name}\\b`);
+  const i = lines.findIndex((l) => re.test(l));
+  if (i < 0) return null;
+  let start = i;
+  while (start > 0 && /^(\/\/|\/\*\*| \*)/.test(lines[start - 1])) start--;
+  let end = i;
+  if (!/;\s*$/.test(lines[i])) {
+    end = i + 1;
+    while (end < lines.length && !/^[\]})].*;\s*$/.test(lines[end])) end++;
+    if (end >= lines.length) return null;
+  }
+  return lines.slice(start, end + 1).join('\n');
+}
+
+/** As constantes (`consts`) de uma entrada, na ordem dela; sem a lista, nenhuma. */
+function constBlocks(entry, original, label) {
+  return (entry.consts ?? []).map((name) => {
+    const t = constText(original, name);
+    if (t == null) throw new Error(`${label}: a constante ${name} não está mais no original`);
+    return t;
+  });
+}
+
 /** Um bloco `test('título', …);` do arquivo de testes: da linha `test(` até a `});` da coluna 0. */
 export function testBlock(src, title) {
   const lines = norm(src).split('\n');
@@ -101,6 +132,7 @@ function libHeader(entry, manifest) {
   const lines = [`// Terminus: trazido do Terminus em Electron (Cassseb/terminus, ${entry.from}, ${e.commit}), sem mudar a lógica.`];
   if (entry.kind === 'functions') {
     lines.push(`// Só as funções puras (${entry.functions.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
+    if (entry.consts?.length) lines.push(`// Com as constantes do topo que elas usam (${entry.consts.join(', ')}), também literais.`);
   } else {
     lines.push('// Só os imports apontam para .js.');
   }
@@ -128,7 +160,7 @@ export function buildLib(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: a função ${name} não está mais no original`);
       return t;
     });
-    return `${libHeader(entry, manifest)}\n\n${blocks.join('\n\n')}\n`;
+    return `${libHeader(entry, manifest)}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`;
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -146,7 +178,7 @@ export function buildTest(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: o teste "${title}" não está mais no original`);
       return t;
     });
-    return `${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${blocks.join('\n\n')}\n`;
+    return `${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`;
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -209,6 +241,7 @@ export function write(manifest, root) {
     if (e.kind === 'functions') {
       e.functionSha256 = Object.fromEntries(e.functions.map((f) => [f, sha256(functionText(orig, f))]));
     }
+    if (e.consts?.length) e.constSha256 = Object.fromEntries(e.consts.map((c) => [c, sha256(constText(orig, c))]));
     done.push(`${group} ${name}: regravado`);
   }
   fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);

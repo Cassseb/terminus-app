@@ -28,12 +28,15 @@
 //   ou do grupo vai com a NOTCH_MARK na frente (não é a resposta); a sua mensagem direta, não.
 // - Codex: espera ele parado e a caixa vazia (nunca por cima do rascunho), texto + Enter + o Enter de novo
 //   que o Codex 0.160 às vezes pede para uma colagem comprida (codexEnsureSent).
-// - Antigravity (agy): `retry` até a S4 trazer a digitação dele.
+// - Antigravity (agy, S4): o texto com ele parado e a caixa vazia, e o Enter até ela esvaziar (o relayToAgy e o
+//   typeIntoAgy do Electron); o modelo e o esforço pelo settings.json dele (o switchAgyModel), que a parte `agents`
+//   (units/agents-core.js) liga com `executor.attach({ agyModel })` — sem ela, `retry`. Só na aba do Terminus.
 // - Sessão fora das abas do Terminus: `retry` no correio (a mensagem espera); erro nas ações.
 // - Anota o que digitou (`typed.note`), para o texto do Terminus não virar resposta do usuário.
 
 import { runAction } from './lib/actions.js';
 import { NOTCH_MARK, typedKey } from './lib/pending.js';
+import { agyPromptEmpty } from './lib/agents/agy.js';
 
 const AGENT_LABEL = { codex: 'Codex', opencode: 'OpenCode', agy: 'Antigravity' };
 
@@ -90,6 +93,27 @@ export function createTyped({ now = Date.now, ttlMs = 6 * 3600e3, max = 30 } = {
 
 const message = (e) => String(e?.message ?? e);
 
+/**
+ * S4: o texto na caixa do Antigravity CLI, nunca por cima de um rascunho; confere que foi (o `typeIntoAgy` do
+ * Electron: o texto, depois o Enter numa chamada à parte, até 3 vezes, olhando a caixa). `relay`: o que não dá
+ * agora espera (retry) em vez de errar. Também a resposta do cartão (units/agents-core.js) passa por aqui.
+ */
+export async function typeIntoAgy(term, address, text, { relay = false, sleep, log = () => {}, note = () => {} } = {}) {
+  const empty = agyPromptEmpty(await term.screen(address));
+  if (empty === false) return relay ? { retry: true, reason: 'há um rascunho na caixa do Antigravity' } : { error: 'há um rascunho na caixa do Antigravity — apague ou envie antes' };
+  if (empty === null) return relay ? { retry: true, reason: 'não achei a caixa do prompt do Antigravity' } : { error: 'não achei a caixa do prompt do Antigravity' };
+  note(text);
+  const t = await term.type(address, [{ text }, { wait: 600 }], sleep);
+  if (!t?.ok) return { error: t?.error ?? 'não consegui digitar no terminal do Antigravity' };
+  for (let i = 0; i < 3; i++) {
+    await term.type(address, [{ key: 'enter' }], sleep);
+    await sleep(900);
+    if (agyPromptEmpty(await term.screen(address)) !== false) return { ok: true };
+  }
+  log('Antigravity: o texto ficou na caixa depois de 3 Enters');
+  return { error: 'o texto ficou na caixa do Antigravity — aperte Enter lá' };
+}
+
 export function createExecutor({ lane, term, typed, sleep, log = () => {}, onDraftLost = () => {} }) {
   const wait = sleep ?? ((ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms)));
   const typing = (fn) => Promise.resolve(lane(fn)).catch((e) => ({ error: message(e) }));
@@ -113,11 +137,20 @@ export function createExecutor({ lane, term, typed, sleep, log = () => {}, onDra
     log('Codex: a mensagem ficou na caixa depois de 3 Enters a mais');
   }
 
+  /** S4: o que a parte `agents` liga (o `agyModel`); sem ela, o modelo do Antigravity espera (retry). */
+  const hooks = { agyModel: null };
+
+  /**
+   * S4: a aba de uma sessão do Codex ou do Antigravity: a que a parte `agents` achou subindo pelos pais do processo
+   * (`where.terminal`: o codex.exe pode nascer de um node, filho do shell da aba); sem ela, a conta do term.js.
+   */
+  const agentAddress = async (session) => session.where?.terminal || (await term.terminalOf(session));
+
   /** Um texto ao Codex (o aviso do grupo, a mensagem direta, o correio): parado, com a caixa vazia. */
   function toCodex(session, text, viaRelay) {
     if (session.state !== 'idle' || session.pending?.kind === 'question' || session.pending?.kind === 'permission') return { retry: true, reason: 'o Codex está trabalhando ou esperando o usuário' };
     return typing(async () => {
-      const address = await term.terminalOf(session);
+      const address = await agentAddress(session);
       if (!address) return outside(viaRelay, 'do Codex');
       // nunca por cima do que o dono está escrevendo na caixa do Codex
       const empty = codexPromptEmpty(await term.screen(address));
@@ -129,6 +162,27 @@ export function createExecutor({ lane, term, typed, sleep, log = () => {}, onDra
       await codexEnsureSent(address);
       return { ok: true };
     });
+  }
+
+  /** S4: um texto ao Antigravity (o aviso do grupo, o correio): parado, sem permissão pedindo, com a caixa vazia. */
+  function toAgy(session, text, viaRelay) {
+    if (session.state !== 'idle' || session.pending?.kind === 'permission') return Promise.resolve({ retry: true, reason: 'o Antigravity está trabalhando ou esperando o usuário' });
+    return typing(async () => {
+      const address = await agentAddress(session);
+      if (!address) return outside(viaRelay, 'do Antigravity');
+      return typeIntoAgy(term, address, text, { relay: true, sleep: wait, log, note: (t) => typed.note(session.id, t) });
+    });
+  }
+
+  /** S4: o modelo e o esforço do Antigravity, pelo settings.json dele (a parte `agents`), só na aba do Terminus. */
+  async function agyModel(session, action, viaRelay) {
+    if (!hooks.agyModel) return { retry: true, reason: 'a parte dos agentes ainda não ligou' };
+    if (!(await agentAddress(session))) return outside(viaRelay, 'do Antigravity');
+    try {
+      return await hooks.agyModel(session, action);
+    } catch (e) {
+      return { error: message(e) };
+    }
   }
 
   /** A linha que vai para a caixa do prompt (a mensagem, o comando, o /model do seletor). */
@@ -144,8 +198,9 @@ export function createExecutor({ lane, term, typed, sleep, log = () => {}, onDra
     const agent = session.agent || 'claude';
     // um texto ao Codex vai pela mesma digitação do correio
     if (agent === 'codex' && action?.kind === 'text') return toCodex(session, session.pending && !String(action.text).startsWith(NOTCH_MARK) ? `${NOTCH_MARK} ${action.text}` : action.text, viaRelay);
-    // o Antigravity CLI: a digitação dele é da S4; até lá o texto, o modelo e o esforço esperam
-    if (agent === 'agy' && ['text', 'model', 'effort'].includes(action?.kind)) return Promise.resolve({ retry: true, reason: 'o Terminus novo ainda não digita no Antigravity' });
+    // o Antigravity CLI (S4): o texto como o do correio (sem a marca: o Electron não a põe); o modelo e o esforço
+    if (agent === 'agy' && action?.kind === 'text') return toAgy(session, action.text, viaRelay);
+    if (agent === 'agy' && (action?.kind === 'model' || action?.kind === 'effort')) return agyModel(session, action, viaRelay);
     if (agent !== 'claude') return Promise.resolve({ error: `gatilhos e grupos agem só nas sessões do Claude Code e do Antigravity (esta é do ${label(agent)})` });
 
     const yours = job?.source?.kind === 'manual' && job.source.what === 'message';
@@ -179,9 +234,14 @@ export function createExecutor({ lane, term, typed, sleep, log = () => {}, onDra
       return run(session, { kind: 'text', text }, { source: { kind: 'relay', messageId: message?.id } });
     }
     if (agent === 'codex') return toCodex(session, text, true);
-    if (agent === 'agy') return Promise.resolve({ retry: true, reason: 'o Terminus novo ainda não digita no Antigravity' });
+    if (agent === 'agy') return toAgy(session, text, true);
     return Promise.resolve({ retry: true, reason: `o ${label(agent)} ainda não recebe mensagens do correio (lê com terminus_inbox)` });
   }
 
-  return { run, deliver };
+  /** S4: a parte `agents` liga o que o executor não alcança sozinho (o settings.json do Antigravity). */
+  function attach({ agyModel: fn = null } = {}) {
+    hooks.agyModel = typeof fn === 'function' ? fn : null;
+  }
+
+  return { run, deliver, attach };
 }

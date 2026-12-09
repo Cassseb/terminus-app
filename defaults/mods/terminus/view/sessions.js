@@ -17,6 +17,17 @@ import { groupsView } from "./groups.js";
 import { groupColor, queueChip } from "./groups-calc.js";
 import { watchChip, openModels, modelTip, panelTriggerCard } from "./trigger-watch.js";
 import { toolsButton, sessionTools } from "./session-tools.js";
+// S4: o Codex, o OpenCode e o Antigravity — a etiqueta do agente, os tokens, o 5h/7d da conta e os limites dos outros agentes
+import { agentLimits, sessionAgentTag, sessionTokens, sessionLimitChips } from "./agent-limits.js";
+import { mixedAgents } from "./agents-calc.js";
+
+/** S4: há mais de um agente na máquina (a etiqueta do Claude só aparece aí): uma conta por retrato. */
+const mixedOf = new WeakMap();
+const mixed = (snap) => {
+  if (!snap) return false;
+  if (!mixedOf.has(snap)) mixedOf.set(snap, mixedAgents(snap));
+  return mixedOf.get(snap);
+};
 
 // O que a sessão está fazendo, em palavras (o Claude Code diz "input needed" por dentro; aqui vale o que a pessoa tem a fazer).
 function stateText(s, now) {
@@ -129,6 +140,9 @@ function row(t, s, now, snap, actions) {
   const waiting = s.state === "waiting" || Boolean(s.pending);
   const queued = queueChip(G, s.queue);
   const watch = watchChip(t, s, snap);
+  // S4: a etiqueta do agente (a do Claude só com outro agente na máquina) e, sem o dólar, os tokens (o Codex)
+  const agentTag = sessionAgentTag(t, s, mixed(snap));
+  const tokens = sessionTokens(t, s);
   return v_flex().id(`session-${s.id}`).gap(5).px(10).py(8).rounded(8)
     .when(waiting, (el) => el.bg(t.blocked + "14"))
     .hover((el) => el.bg(t.hover))
@@ -137,7 +151,9 @@ function row(t, s, now, snap, actions) {
       .child(stateDot(t, waiting ? "waiting" : s.state))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(s.state === "idle" && !waiting ? t.muted : t.foreground).child(s.name))
       .children(groupTags(t, s, snap))
+      .when(Boolean(agentTag), (el) => el.child(agentTag))
       .when(s.cost?.usd != null, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child(fmtUsd(s.cost.usd))))
+      .when(Boolean(tokens), (el) => el.child(tokens))
       // o ⋯ (T2): mensagem, comando, sessão nova aqui, copiar a última resposta, apelido
       .child(toolsButton(t, s, actions)))
     .child(h_flex().gap(6).pl(16).text_size(11.5).text_color(stColor).min_w(0)
@@ -149,7 +165,8 @@ function row(t, s, now, snap, actions) {
         .child(div().min_w(0).truncate().child(queued.text + (queued.why ? ` · ${queued.why}` : "")))))
       // o valor que o gatilho olha (T1): "ϟ Contexto 86%", âmbar quando já passou do limiar
       .when(Boolean(watch), (el) => el.child(watch)))
-    .child(h_flex().pl(16).gap(5).flex_wrap().items_center().children(chips(t, s)))
+    // S4: depois dos chips, o 5h/7d da conta do agente (o AgentLimits do Electron)
+    .child(h_flex().pl(16).gap(5).flex_wrap().items_center().children([...chips(t, s), ...sessionLimitChips(t, s)]))
     .child(h_flex().pl(16).gap(10).items_center().min_w(0)
       .when(pct != null, (el) => el.child(h_flex().gap(6).items_center().flex_none()
         .child(div().w(56).child(bar(t, pct, tierColor(t, tier), 3)))
@@ -165,11 +182,22 @@ function row(t, s, now, snap, actions) {
 function pendingBox(t, s, snap, actions) {
   const wrap = (el) => div().px(10).pb(4).child(el);
   try {
-    return wrap(pendingCard(t, s, snap, actions));
+    return wrap(pendingCard(t, s, snap, s.agent ? agentAnswer(actions) : actions));
   } catch (e) {
     console.log(`terminus: cartão de ${s.id} falhou: ${e?.message ?? e}`);
     return wrap(div().ml(16).px(8).py(5).rounded(6).bg(t.blocked + "1f").text_size(11.5).text_color(t.foreground).child(cut(pendingText(s.pending), 150)));
   }
+}
+
+/**
+ * S4: o cartão de uma sessão do Codex, do OpenCode ou do Antigravity responde pela parte `agents` (o pedido
+ * 'agents.answer': as teclas de cada um, ou o plugin do OpenCode), não pelo `answer` do Claude Code. Sem o `answer`
+ * do painel, o cartão segue só de leitura, como antes.
+ */
+function agentAnswer(actions) {
+  if (typeof actions?.answer !== "function") return actions;
+  const ask = groupActions(actions).request;
+  return { ...actions, answer: (sessionId, answer) => ask("agents.answer", { sessionId, answer }) };
 }
 
 function counts(t, c) {
@@ -190,8 +218,16 @@ function counts(t, c) {
 export function sessionsView(t, snap, now, actions) {
   const list = snap.sessions ?? [];
   pruneCards(snap); // quem deixou de ter pendência larga o estado do cartão
-  const box = v_flex().gap(2).px(4).pb(6).flex_none()
-    .child(div().px(4).child(section(t, T.sessions, counts(t, snap.counts))));
+  const box = v_flex().gap(2).px(4).pb(6).flex_none();
+  // S4: os limites do Codex e do Antigravity, logo embaixo dos do Claude (a coluna dos limites, view/limits.js, é da
+  // S1 nesta rodada: quando ela voltar, esta peça pode ir para lá numa linha). Se quebrar, as sessões seguem.
+  try {
+    const others = agentLimits(t, { snap, now }, actions);
+    if (others) box.child(div().px(4).pb(10).child(others));
+  } catch (e) {
+    console.log(`terminus: os limites dos outros agentes falharam: ${e?.message ?? e}`);
+  }
+  box.child(div().px(4).child(section(t, T.sessions, counts(t, snap.counts))));
   // o gatilho que pede confirmação (T1), no alto: Rodar agora / Ignorar (no espelho, só para ler)
   const tcard = panelTriggerCard(t, snap, now, actions);
   if (tcard) box.child(tcard);
