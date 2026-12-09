@@ -5,7 +5,8 @@
 # - Linux: upstream's tests, unchanged (built with upstream's names, see
 #   src/brand.rs), our own tests of the Terminus names, and a smoke test of
 #   the build people use.
-# - Windows: the release package (scripts/terminus-package) and a smoke test.
+# - Windows: the release package (scripts/terminus-package) and a smoke test;
+#   beside it, our own tests (`terminus_`: the terminus host module).
 # - macOS: only when asked (workflow_dispatch), it counts 10x in minutes.
 #
 # Caches: the whole target/, like upstream (the vendored GPUI crates are the
@@ -104,10 +105,12 @@ jobs:
         run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT -- --test-threads 4 --skip tests::benchmark::one_recorded_call_is_priced_stage_by_stage
       # Same packages as upstream's tests, so only herdr-app builds again (with
       # our names), the program included: the smoke test below runs it.
+      # `terminus_`: the terminus host module (src/terminus_host.rs and the
+      # src/terminus_*.rs it includes: the mail channel, processes, files).
       - name: Tests (Terminus names)
         if: ${{ !cancelled() }}
         run: >-
-          cargo test --locked -p herdr-app -p herdr-shell $NO_OPT 'brand::'
+          cargo test --locked -p herdr-app -p herdr-shell $NO_OPT -- 'brand::' 'terminus_'
       # The sessions and limits panel's engine (defaults/mods/terminus/engine.js)
       # in Node, with made-up data: dead pids, the 3 s wait, the open question, modes.
       - uses: actions/setup-node@v4
@@ -152,6 +155,56 @@ jobs:
           done < <(find "$out" -name '*.js')
           echo "$n rewritten files checked, $bad broken"
           [ "$bad" = 0 ] && [ "$n" -gt 0 ]
+
+  # Our tests on Windows, beside the package: the terminus host module
+  # (`terminus_`: the named pipe, processes, files), with Terminus names. Only
+  # the program's own unit tests are built (--bin), in debug like upstream's.
+  test-windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cache-paths-windows-test |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: terminus-windows-test-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**', 'crates/**', '.github/workflows/terminus.yml') }}
+          restore-keys: terminus-windows-test-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-
+      # bindgen's libclang: the runner image's LLVM.
+      - name: Windows build dependencies
+        run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+      - name: Keep unchanged sources fresh
+        run: scripts/ci-sources restore
+      - name: Build tests (Terminus)
+        run: cargo test --locked -p herdr-app $NO_OPT --bin herdr-app --no-run
+      - name: Note the sources the cache was built from
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: scripts/ci-sources record
+      - name: Save build cache
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cache-paths-windows-test
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Tests (the terminus host module)
+        run: cargo test --locked -p herdr-app $NO_OPT --bin herdr-app -- terminus_
 
   build-windows:
     runs-on: windows-2022
