@@ -511,7 +511,7 @@ function fillet(color, corner, s) {
 }
 
 /** O cabeçalho do cartão: quem pede e o quê, há quanto tempo, onde roda; o paginador, ir ao terminal e ×. */
-function cardHead(self, c, s, cards, index, now) {
+function cardHead(self, c, s, cards, index, now, narrow = false) {
   const p = s.pending;
   const held = p.kind === "reply" ? p.held ?? null : null;
   const since = s.since && !(held && s.state === "busy") ? ago(s.since, now) : "";
@@ -524,11 +524,14 @@ function cardHead(self, c, s, cards, index, now) {
     release();
     cx.notify();
   };
-  return h_flex().gap(14).items_start()
+  // estreito (a lateral, 404 px): as ferramentas descem para a linha de onde roda, e "Ir ao terminal" vira só o ícone
+  const tools = h_flex().gap(8).items_center().flex_none();
+  const head = narrow ? v_flex().gap(6) : h_flex().gap(14).items_start();
+  return head
     .child(v_flex().flex_1().min_w(0).gap(4)
       .child(h_flex().gap(8).items_center().min_w(0).text_size(13).whitespace_nowrap()
         .child(div().size(7).flex_none().rounded_full().bg(c.amber).loop("opacity", { from: 0.35, to: 1, period: 1400 }))
-        .child(div().flex_none().font_semibold().text_color(c.text).child(s.name ?? ""))
+        .child(div().min_w(0).flex_shrink().truncate().font_semibold().text_color(c.text).child(s.name ?? ""))
         .child(div().flex_none().text_color(c.text2).child(TX.verbs[N.verbOf(p)]))
         .when(!fresh, (el) => el.child(div().min_w(0).truncate().text_size(11.5).text_color(c.muted).child(`· ${TX.waitingSince(since)}`))))
       .child(h_flex().pl(15).gap(10).items_center().min_w(0).overflow_hidden().text_size(11).text_color(c.muted).whitespace_nowrap()
@@ -538,14 +541,14 @@ function cardHead(self, c, s, cards, index, now) {
         .child(div().flex_none().text_color(c.dir).child(s.dirName ?? ""))
         .when(Boolean(s.git), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(c.git)
           .child(svg("mods/terminus/icons/notch-branch.svg").size(10).text_color(c.git)).child(s.git.branch)))))
-    .child(h_flex().gap(8).items_center().flex_none()
+    .child(tools.when(narrow, (el) => el.pl(15)).when(narrow, (el) => el.child(div().flex_1()))
       .when(total > 1, (el) => el.child(h_flex().gap(4).items_center().text_size(11).text_color(c.muted)
         .child(div().id("notch-card-prev").size(20).rounded(6).flex().items_center().justify_center().text_color(c.text2).cursor_pointer()
           .hover((e) => e.bg(alpha(c.ink, 0.08))).tooltip(TX.prev).on_click(step(-1)).child("‹"))
         .child(TX.of(index + 1, total))
         .child(div().id("notch-card-next").size(20).rounded(6).flex().items_center().justify_center().text_color(c.text2).cursor_pointer()
           .hover((e) => e.bg(alpha(c.ink, 0.08))).tooltip(TX.next).on_click(step(1)).child("›"))))
-      .when(where?.canAnswer !== false || Boolean(s.pid), (el) => el.child(ghost(c, "notch-card-go", TX.goTerminal, () => goTerminal(self, s), { tip: TX.goTerminalTip, icon: "mods/terminus/icons/notch-terminal.svg" })))
+      .when(where?.canAnswer !== false || Boolean(s.pid), (el) => el.child(ghost(c, "notch-card-go", narrow ? "" : TX.goTerminal, () => goTerminal(self, s), { tip: TX.goTerminalTip, icon: "mods/terminus/icons/notch-terminal.svg" })))
       .child(div().id("notch-card-x").size(24).rounded(7).flex().items_center().justify_center().text_size(16).text_color(c.muted).cursor_pointer()
         .hover((e) => e.bg(alpha(c.ink, 0.08)).text_color(c.text)).tooltip(TX.hideCard)
         .on_click((_e, cx) => {
@@ -579,7 +582,7 @@ function rowView(self, c, nt, row, { width, height, snap, now }) {
     }
     content = v_flex().id("notch-card-in").w(width).flex_none().on_size_change(measure("card"))
       .child(v_flex().mx(12).px(14).pt(14).pb(16).gap(14).border_t(1).border_color(c.line)
-        .child(cardHead(self, c, s, row.cards, row.index, now))
+        .child(cardHead(self, c, s, row.cards, row.index, now, width < 600))
         .child(cardEl));
   } else if (row.kind === "attn") {
     content = v_flex().id("notch-attn-in").w(width).flex_none().on_size_change(measure("attn"))

@@ -332,3 +332,20 @@ test('o painel do notch: as sessões enxutas — quem pede você primeiro, depoi
   assert.equal(find(el, (n) => n.props.id === 'notch-panel'), null, 'o painel fecha');
   assert.match(texts(el).join(' '), /Qual cor|Verde ou azul/, 'e o cartão desce');
 });
+
+test('o notch na lateral (404 px): o cartão desce da aba, e o cabeçalho põe as ferramentas embaixo (nada se sobrepõe)', () => {
+  world.state = { ...world.state, layout: 'side' };
+  try {
+    const m = mount();
+    m.give(snapWith([session('uma-sessao-com-um-nome-bem-comprido', { state: 'waiting', pending: question('kl'), where: { canAnswer: true, terminal: 't3' } })]));
+    const el = m.draw();
+    const last = fits[fits.length - 1];
+    assert.equal(last[0], N.SIDE_W, 'a coluna da lateral');
+    assert.ok(last[1] > N.SIDE_HEAD_H, 'com o cartão');
+    const go = find(el, (n) => n.props.id === 'notch-card-go');
+    assert.ok(go, 'ir ao terminal');
+    assert.doesNotMatch(texts({ __node: go }).join(' '), /Ir ao terminal|Go to terminal/, 'estreito: só o ícone');
+  } finally {
+    world.state = { ...world.state, layout: 'top' };
+  }
+});
