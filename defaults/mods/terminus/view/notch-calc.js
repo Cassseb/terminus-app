@@ -3,6 +3,7 @@
 // (questionUp, rowNow, resting, useSteadyWidth, as larguras e os tempos), sem `herdr` nem gpui: roda no
 // Node (terminus-tests/notch.test.mjs).
 import { sessionEvents, thresholdAlerts } from "../lib/events.js";
+import { resetNotice } from "../lib/notices.js";
 
 /** A barra recolhida (o `--bar-h` do Electron) e os filetes côncavos. */
 export const BAR_H = 40;
@@ -115,7 +116,28 @@ export function eventsBetween(memory, snap, now) {
     limits = t.next;
     for (const a of t.alerts) events.push({ kind: "limit", id: a.id, level: a.level, used: a.used, at: now });
   }
-  return { events, memory: { sessions: ev.next, pending: keys, limits } };
+  // a sessão que pode ter travado (20 min trabalhando sem movimento): um aviso por vez que ela para
+  const stuck = new Set();
+  for (const s of sessions) {
+    if (!s.stuck?.since) continue;
+    const k = `${s.id}|${s.stuck.since}`;
+    stuck.add(k);
+    if (memory?.stuck && !memory.stuck.has(k)) events.push({ kind: "stuck", sessionId: s.id, name: s.name, since: s.stuck.since, at: now });
+  }
+  // dez minutos antes de a janela de 5 h reiniciar, com alguma sessão aberta (uma vez por reinício)
+  let resetKey = memory?.resetKey ?? null;
+  if (memory) {
+    const n = resetNotice({ window: tracked.find((w) => w.id === "five_hour"), lastKey: resetKey, now, active: sessions.length > 0 });
+    if (n) {
+      resetKey = n.key;
+      events.push({ kind: "reset", title: n.title, body: n.body, at: now });
+    }
+  }
+  // o status do Claude piorou ou voltou
+  const incident = snap.anthropic ?? (snap.claudeStatus?.state === "incident" ? snap.claudeStatus : null);
+  const status = incident ? String(incident.text ?? incident.severity ?? "incident") : null;
+  if (memory && status !== (memory.status ?? null)) events.push({ kind: "status", level: status ? (incident.severity === "warn" ? "warn" : "bad") : "ok", text: status, at: now });
+  return { events, memory: { sessions: ev.next, pending: keys, limits, stuck, resetKey, status } };
 }
 
 /** O tom do aviso (a cor do "flash" no anel): o primeiro evento manda, como no Electron. */
@@ -123,7 +145,7 @@ export function toneOf(events) {
   const first = events?.[0];
   if (!first) return null;
   if (first.kind === "pending" || first.kind === "waiting") return "waiting";
-  if (first.kind === "limit" || (first.kind === "notice" && first.level === "error")) return "limit";
+  if (first.kind === "limit" || first.kind === "stuck" || first.kind === "reset" || (first.kind === "status" && first.level !== "ok") || (first.kind === "notice" && first.level === "error")) return "limit";
   return "finished";
 }
 

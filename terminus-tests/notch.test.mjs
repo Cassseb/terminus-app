@@ -293,3 +293,15 @@ test('o notch: "terminou" desce como aviso e o clique vai ao terminal', () => {
   find(el, (n) => n.props.id === 'notch-toast').on.on_click(null, m.cx);
   assert.ok(actions.filter((a) => a === 'focus-app').length >= 1);
 });
+
+test('eventsBetween: a sessão que pode ter travado e o status do Claude que piorou e voltou avisam uma vez', () => {
+  let r = N.eventsBetween(null, { sessions: [session('a', { state: 'busy' })] }, 0);
+  r = N.eventsBetween(r.memory, { sessions: [session('a', { state: 'busy', stuck: { since: 1 } })] }, 1_300_000);
+  assert.deepEqual(r.events.map((e) => e.kind), ['stuck']);
+  r = N.eventsBetween(r.memory, { sessions: [session('a', { state: 'busy', stuck: { since: 1 } })] }, 1_310_000);
+  assert.deepEqual(r.events, [], 'a mesma parada não avisa de novo');
+  r = N.eventsBetween(r.memory, { sessions: [], anthropic: { text: 'Elevated errors', severity: 'bad' } }, 1_320_000);
+  assert.deepEqual(r.events.map((e) => [e.kind, e.level]), [['status', 'bad']]);
+  r = N.eventsBetween(r.memory, { sessions: [] }, 1_330_000);
+  assert.deepEqual(r.events.map((e) => [e.kind, e.level]), [['status', 'ok']]);
+});

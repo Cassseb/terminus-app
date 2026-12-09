@@ -684,7 +684,7 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
 /** O aviso que flutua por cima do painel aberto (sem empurrar nada). */
 function floatToast(self, c, item) {
   return div().id(`notch-float-${item.key}`).absolute().top(BAR_TOP).left(0).right(0).flex().justify_center()
-    .child(div().id("notch-float-box").max_w(620).rounded(14).bg(c.dark ? "#0e0e13f7" : "#fcfcfefa").border_1().border_color(c.line2).shadow_lg()
+    .child(div().id("notch-float-box").w(560).rounded(14).bg(c.dark ? "#0e0e13f7" : "#fcfcfefa").border_1().border_color(c.line2).shadow_lg()
       .on_hover((h, _cx) => {
         self.toastHot = h;
       })
@@ -819,7 +819,7 @@ function render(self, cx) {
     release();
     cx.notify();
   };
-  const ctx = { self, c, nt, st, snap, now, layout, F, r, sp, box, phase, row, showPanel, ringEl, hidden, pendingTotal, showPending, toast };
+  const ctx = { self, t, c, nt, st, snap, now, layout, F, r, sp, box, phase, row, showPanel, ringEl, hidden, pendingTotal, showPending, toast };
   if (layout === "side") return sideView(ctx);
   return topView(ctx);
 }
@@ -835,6 +835,7 @@ function barRow(ctx) {
   }
   const tc = self.link?.svc?.triggerCounts?.() ?? null;
   const items = barContent(c, {
+    t: ctx.t,
     snap,
     now,
     failed: self.failed,
@@ -859,6 +860,7 @@ function barRow(ctx) {
       self.sizes.bar = w;
       cx.notify();
     })
+    // a alça só onde ela arrasta (a flutuante; arrastar o notch preso ainda não existe aqui)
     .when(layout === "float", (el) => el.child(grip(c)))
     .child(ringEl)
     .children(items)

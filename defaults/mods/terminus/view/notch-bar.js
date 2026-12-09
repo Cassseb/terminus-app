@@ -8,6 +8,7 @@ import { IS_EN } from "../texts.js";
 import { fmtReset, rateTier } from "../fmt.js";
 import { fmtTok, ctxTier, splitModelLabel, fmtDuration } from "../lib/format.js";
 import { effectivePace } from "../lib/pace.js";
+import { groupColor } from "./groups-calc.js";
 
 // Os textos da barra, nas duas línguas.
 export const TX = IS_EN
@@ -45,11 +46,16 @@ export const TX = IS_EN
         worked: (d) => `${d} of work`,
         limitDone: (name) => `${name} limit used up`,
         limitAt: (used, name) => `${used}% of the ${name} used`,
+        stuck: (name) => `${name} may be stuck`,
+        stuckBody: (min) => `working for ${min} min without any movement — check the terminal`,
+        statusBad: (text) => `Claude has a problem: ${text}`,
+        statusOk: "Claude is back to normal",
         go: "go to the terminal",
         close: "close",
         nothing: "No question waiting for you",
       },
       incident: (name) => `${name} has a problem — see the status`,
+      groupTip: (name, leader) => `group “${name}”${leader ? " — this session is the leader" : ""}`,
     }
   : {
       loading: "Carregando…",
@@ -85,11 +91,16 @@ export const TX = IS_EN
         worked: (d) => `${d} de trabalho`,
         limitDone: (name) => `Limite da ${name} esgotado`,
         limitAt: (used, name) => `${used}% da ${name} usados`,
+        stuck: (name) => `${name} pode ter travado`,
+        stuckBody: (min) => `trabalhando há ${min} min sem nenhum movimento — confira o terminal`,
+        statusBad: (text) => `O Claude está com problema: ${text}`,
+        statusOk: "O Claude voltou ao normal",
         go: "ir ao terminal",
         close: "fechar",
         nothing: "Nenhuma pergunta esperando você",
       },
       incident: (name) => `${name} com problema — ver o status`,
+      groupTip: (name, leader) => `grupo “${name}”${leader ? " — esta sessão é a líder" : ""}`,
     };
 
 // ── A paleta do Electron (styles.css), no escuro e no claro ────────────────────────────────────────
@@ -333,6 +344,13 @@ export function barContent(c, o) {
   if (s) {
     out.push(ident(c, s));
     if (s.otherAccount) out.push(div().flex_none().px(5).rounded_full().bg(alpha(c.amber, 0.14)).border_1().border_color(alpha(c.amber, 0.35)).text_size(10).font_semibold().text_color(c.amber).child(s.otherAccount.name ?? TX.otherAccount));
+    // o grupo da sessão, na cor dele (a coroa: ela é a líder)
+    if (s.group?.name) {
+      const g = o.t ? groupColor(o.t, s.group.color) : c.violet;
+      out.push(h_flex().id("notch-group-chip").gap(4).items_center().flex_none().h(17).pl(6).pr(7).rounded(6).bg(alpha(g, 0.11)).border_1().border_color(alpha(g, 0.26))
+        .text_size(10.5).font_semibold().text_color(g).tooltip(TX.groupTip(s.group.name, Boolean(s.group.leader)))
+        .child(s.group.name).when(Boolean(s.group.leader), (el) => el.child(div().text_size(9).child("♛"))));
+    }
     if (s.model) out.push(sep(c), modelBits(c, s));
     if (s.mode) out.push(modeChip(c, s.mode));
     if (s.ctx) out.push(sep(c), ctxBits(c, s.ctx));
@@ -459,6 +477,21 @@ export function toastView(c, item, { onOpen, onClose, id = "notch-toast" } = {})
       tone = "auto";
       icon = "bolt";
       text = first.title;
+    } else if (first?.kind === "stuck") {
+      tone = "limit";
+      icon = "alert";
+      text = TX.toast.stuck(first.name);
+      sub = TX.toast.stuckBody(Math.max(1, Math.round((first.at - first.since) / 60_000)));
+      go = true;
+    } else if (first?.kind === "reset") {
+      tone = "limit";
+      icon = "alert";
+      text = first.title;
+      sub = first.body;
+    } else if (first?.kind === "status") {
+      tone = first.level === "ok" ? "finished" : "limit";
+      icon = first.level === "ok" ? "check" : "alert";
+      text = first.level === "ok" ? TX.toast.statusOk : TX.toast.statusBad(first.text);
     } else if (sessions.length > 1) {
       const waiting = sessions.some((e) => e.kind === "waiting");
       tone = waiting ? "waiting" : "finished";
