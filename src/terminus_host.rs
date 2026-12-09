@@ -9,6 +9,9 @@
 //! - `processes(pids)`: which processes still run, and when each started (the
 //!   registry in ~/.claude/sessions names pids that may be gone or reused).
 //!
+//! - `notch()`, `notchAction(a)`: the notch window's state, and what to do with it
+//!   (src/terminus_notch.rs).
+//!
 //! Only files under the person's home are read.
 
 use herdr_shell::{HostError, HostModule, HostValue};
@@ -77,6 +80,10 @@ export function fileInfo(path: string): Promise<{ size: number; mtime: number } 
 export function listFiles(dir: string): Promise<{ name: string; size: number; mtime: number }[] | null>;
 /** For each pid: whether it runs, and its start (Windows: the FILETIME, as in ~/.claude/sessions; elsewhere null). */
 export function processes(pids: number[]): Promise<Record<string, { alive: boolean; start: string | null }>>;
+/** The notch (a window above every program): its state, or null where the app has none. */
+export function notch(): { supported: boolean; on: boolean; shown: boolean; open: boolean; layout: "top" | "symbol" | "side" | "float"; edge: "left" | "right"; fillet: number; bar: number; hotkey: string; hotkeyOk: boolean | null; screens: number } | null;
+/** Asks the notch to: toggle, show, hide, on, off, open, close, layout-top|symbol|side|float, screen-next, screen-1…9, screen-cursor. False when it isn't one of these, or there is no notch. */
+export function notchAction(action: string): boolean;
 "#;
 
 /// Reads at most this much from a tail.
@@ -107,6 +114,8 @@ pub fn module() -> HostModule {
             };
             Ok(blocking(move || Ok(crate::mods::to_host(&processes(&pids)))))
         })
+        .function("notch", |_| Ok(crate::mods::to_host(&crate::terminus_notch::state())))
+        .function("notchAction", |a| Ok(HostValue::Bool(crate::terminus_notch::action(a.string(0)?))))
         .declarations(DECLARATIONS)
 }
 

@@ -1,7 +1,8 @@
 // O painel do Terminus: os limites de uso em cima e as sessões do Claude Code embaixo.
 // O motor de dados (store.js) entrega o "retrato"; esta tela só o desenha.
 // É também o roteador das cópias do mod, por props().surface: "panel" (este painel, o padrão),
-// "manager" (a janela do gerenciador, manager.js) e "notch" (reservado: o do ramo notch).
+// "manager" (a janela do gerenciador, manager.js) e "notch" (a janela por cima de todos os programas,
+// view/notch.js; src/terminus_notch.rs a abre com props { notch: true }).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, window, props, nextCommand } from "herdr";
@@ -12,6 +13,7 @@ import { start } from "./store.js";
 import { T } from "./texts.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
+import { notchView, notchButton } from "./view/notch.js";
 
 // Quanto tempo o aviso do rascunho fica à vista.
 const NOTICE_MS = 30_000;
@@ -45,19 +47,21 @@ export default class Terminus extends View {
     // Os tempos ("há 5 min", "reinicia em 2h") andam sozinhos: repinta de vez em quando.
     cx.timer.every(15000, (cx) => {
       if (this.notice && Date.now() - this.notice.at > NOTICE_MS) this.notice = null;
-      if (this.snap && window()?.visible !== false) cx.notify();
+      if (this.snap && (surfaceOf(props()) === "notch" || window()?.visible !== false)) cx.notify();
     });
   }
 
   render(cx) {
     if (this.screen) return this.screen.render(cx);
     const t = theme();
+    if (surfaceOf(props()) === "notch") return notchView(t, this.snap, Date.now(), this.actions, this.notice ? noticeText(this.notice, this.snap) : null);
     const bare = props()?.bare === true;
     const snap = this.snap;
     const now = Date.now();
     const totals = snap ? totalsLine(snap) : null;
     const banner = snap ? incidentBanner(t, snap) : null;
     const notice = this.notice ? noticeText(this.notice, snap) : null;
+    const notchToggle = notchButton(t);
     return v_flex().id("terminus").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
@@ -65,7 +69,8 @@ export default class Terminus extends View {
         .when(!bare, (el) => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child(T.title))
         .when(Boolean(snap?.account), (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(snap.account)))
-        .child(div().flex_1()))
+        .child(div().flex_1())
+        .when(Boolean(notchToggle), (el) => el.child(notchToggle)))
       .child(snap
         ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().py(6).gap(4)
           .when(Boolean(banner), (el) => el.child(div().px(8).pb(4).child(banner)))
