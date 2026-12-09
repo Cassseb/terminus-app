@@ -10,11 +10,13 @@
 //   join(...parts), readText(path), readTail(path, bytes), fileInfo(path),
 //   listFiles(dir), listDir(dir), processes(pids), fetchJson(url), windows
 //   term?: { terminalOf(session), screen(address) } — a aba de cada sessão no Terminus (term.js)
+//   typed?: { keys(sessionId) } — o que o Terminus digitou em cada sessão (executor.js): vira interrupção,
+//     não a sua resposta (o withoutNotchTyped do Electron). Sem ele, só vale a marca NOTCH_MARK.
 
 import { buildSnapshot, stampFeeds } from './lib/snapshot.js';
 import { registryFrom, pidReused } from './lib/local.js';
 import { describeStatus } from './lib/anthropic.js';
-import { detectPending, entriesFromTail } from './lib/pending.js';
+import { detectPending, entriesFromTail, markTyped } from './lib/pending.js';
 import { parseScreen } from './lib/screen.js';
 import { mergePending, afterAnswer } from './lib/answer.js';
 import { sha256 } from './lib/sha256.js';
@@ -160,6 +162,9 @@ export function createStore(io) {
     return null;
   }
 
+  /** O que o Terminus digitou (por um gatilho, um grupo, o correio) não é você respondendo: markTyped, como no Electron. */
+  const withoutNotchTyped = (entries, sessionId) => markTyped(entries, io.typed?.keys(sessionId) ?? new Set());
+
   /** A pendência e o modo de cada sessão viva, relidos só quando o transcript ou o estado mudam. */
   async function refreshTranscripts(sessions, feeds) {
     const seen = new Set();
@@ -183,7 +188,7 @@ export function createStore(io) {
       if (t.mode) modeBy.set(r.sessionId, t.mode);
       if (stateBy.get(r.sessionId) !== state) {
         stateBy.set(r.sessionId, state);
-        const pending = detectPending(t.entries, state);
+        const pending = detectPending(withoutNotchTyped(t.entries, r.sessionId), state);
         if (pending) pendingBy.set(r.sessionId, pending);
         else pendingBy.delete(r.sessionId);
       }

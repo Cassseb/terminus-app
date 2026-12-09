@@ -1,40 +1,30 @@
-// Terminus: onde o motor (engine.js) lê, no app. Os caminhos são os do
-// Terminus em Electron (paths.mjs dele): os feeds da statusline e o state.json.
-// Tudo é lido pelo módulo "terminus" (src/terminus_host.rs): o fim de um
+// Terminus: onde o motor (engine.js) lê, no app. Os caminhos vêm de paths.js: os do Terminus em Electron
+// (paths.mjs dele, via lib/paths.js) — os feeds da statusline, o state.json — ou os próprios do app,
+// conforme o modo (mode.js). Tudo é lido pelo módulo "terminus" (src/terminus_host.rs): o fim de um
 // arquivo sem carregar o resto e sem o teto de 1 MB do readTextFile.
+//
+//   createIo({ mode?, typed? })  `mode`: o retrato de decideMode (mode.js); sem ele, as pastas do Electron,
+//                              como as fases 1 e 2 sempre leram. `typed`: o que o executor digitou (executor.js),
+//                              para o engine.js não tomar o texto do Terminus por resposta sua.
 
-import { home, hc, terminals, terminalRows } from 'herdr';
+import { home, hc, terminals, terminalRows, writeTextFile } from 'herdr';
 import { readTail, fileInfo, listFiles, processes } from 'terminus';
 import * as fs from 'fs/promises';
 import { createTerm } from './term.js';
+import { createPaths } from './paths.js';
 
 /** Um arquivo inteiro de até 16 MB (o ~/.claude.json passa de 1 MB). */
 const WHOLE = 16 << 20;
 
-export function createIo() {
-  const h = home();
-  const windows = /^[A-Za-z]:[\\/]/.test(h) || h.startsWith('\\\\');
-  const mac = !windows && h.startsWith('/Users/');
-  const sep = windows ? '\\' : '/';
-  const join = (...parts) => parts.join(sep);
-  // Onde o Terminus em Electron guarda o que é dele (app.getPath('userData')) e os feeds.
-  const data = windows ? join(h, 'AppData', 'Local', 'Terminus') : mac ? join(h, 'Library', 'Application Support', 'Terminus') : join(h, '.local', 'state', 'terminus');
-  const config = windows ? join(h, 'AppData', 'Roaming', 'Terminus') : mac ? join(h, 'Library', 'Application Support', 'Terminus') : join(h, '.config', 'Terminus');
+export function createIo({ mode = null, typed = null } = {}) {
+  const where = createPaths({ home: home() });
   return {
-    windows,
-    join,
-    paths: {
-      feeds: join(data, 'feed'),
-      assistant: join(data, 'assistant'),
-      sessions: join(h, '.claude', 'sessions'),
-      projects: join(h, '.claude', 'projects'),
-      claudeJson: join(h, '.claude.json'),
-      claudeSettings: join(h, '.claude', 'settings.json'),
-      electronState: join(config, 'state.json'),
-      ledger: join(data, 'ledger.json'),
-      // a skill das perguntas que o Terminus instala (o lembrete do formato só vale com ela)
-      skill: join(h, '.claude', 'skills', 'terminus-perguntas', 'SKILL.md'),
-    },
+    windows: where.windows,
+    join: where.join,
+    paths: where.forMode(mode),
+    /** As pastas e o canal, para quem precisa de mais que os arquivos (o serviço, o doutor). */
+    where,
+    typed,
     readText: (path) => readTail(path, WHOLE).catch(() => null),
     readTail: (path, bytes) => readTail(path, bytes).catch(() => null),
     fileInfo: (path) => fileInfo(path).catch(() => null),
@@ -51,6 +41,8 @@ export function createIo() {
       const r = await fetch(url, { headers: { Accept: 'application/json' } });
       return r.ok ? r.json() : null;
     },
+    /** Para o jsonfile.js: as chamadas do app como são (o erro de verdade chega, sem virar "não existe"). */
+    fileHost: { readTail, fileInfo, write: (path, text, expected) => writeTextFile(path, text, expected) },
     // O terminal de cada sessão (term.js): a aba onde ela roda, a tela e as teclas.
     term: createTerm({
       terminals,
