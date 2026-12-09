@@ -1,5 +1,8 @@
 // Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/screen.mjs), sem mudar
 // as contas, para os números baterem com os dele. Só os imports apontam para .js.
+// Terminus (09/12): e as telas do Claude Code 2.1.340, que o Electron ainda não lê — as linhas
+// marcadas "2.1.340" (abas "Ask  Cor   Fruta   Submit", "Type something else", a múltipla escolha
+// com "Space to toggle" e a revisão na aba Submit, com "1. Submit answers").
 // O que está desenhado no terminal de uma sessão, lido do console dela pelo
 // ajudante Win32 (`terminus-win screen <pid>`). É a fonte que não mente sobre
 // "o que o Claude Code está perguntando agora": o transcript às vezes nem tem
@@ -28,7 +31,9 @@ const DASHED = /^\s*╌{8,}\s*$/;
 // O topo de um bloco é a linha contínua; a tracejada (╌) emoldura a prévia de
 // um arquivo ou de um plano.
 const SOLID = /^\s*[─━]{8,}\s*$/;
-const TABS = /[☐☒✔]/;
+// 2.1.340: "Ask · Cor" (uma pergunta) ou "Ask  Cor ✔   Fruta   Submit" (várias)
+const NEW_TABS = /^\s*Ask(?:\s+·\s+|\s{2,})\S/;
+const TABS = /[☐☒✔]|^\s*Ask(?:\s+·\s+|\s{2,})\S/;
 const SUBMIT_ROW = /^\s*(❯\s*)?Submit\s*$/;
 const PROMPT = /Do you want|Would you like|want to proceed/i;
 const WANTS_TEXT = /tell Claude|Type something/i;
@@ -148,7 +153,8 @@ export function parseScreen(raw) {
   }
 
   // Pergunta de opções
-  const footQ = lastIdx(/Enter to select/);
+  // 2.1.340: a múltipla escolha diz "Space to toggle" e não "Enter to select"
+  const footQ = lastIdx(/Enter to select|Space to toggle/);
   if (footQ >= 0) {
     let tabsAt = -1;
     for (let i = footQ - 1; i >= 0; i--) {
@@ -172,10 +178,19 @@ export function parseScreen(raw) {
       .filter(Boolean)
       .join(' ');
     const { opts, cursor, submitAt } = readOptions(lines, firstOpt, footQ);
-    const customAt = opts.findIndex((o) => /^Type something\.?$/i.test(o.label));
+    const customAt = opts.findIndex((o) => /^Type something(?: else)?\.?$/i.test(o.label)); // 2.1.340: "else"
     const chatAt = opts.findIndex((o) => /^Chat about this$/i.test(o.label));
     const answerOpts = opts.filter((_, i) => i !== customAt && i !== chatAt);
     if (!answerOpts.length) return null;
+    // 2.1.340: a revisão é a aba Submit — "Cor:    Azul" acima de "1. Submit answers / 2. Cancel"
+    if (NEW_TABS.test(lines[tabsAt]) && opts.some((o) => /^Submit answers$/i.test(o.label))) {
+      const answers = lines
+        .slice(tabsAt + 1, firstOpt)
+        .map((l) => strip(l).match(/^(.+?):\s+(.+)$/))
+        .filter(Boolean)
+        .map((m) => ({ question: m[1].trim(), answer: m[2].trim() }));
+      return { kind: 'review', source: 'screen', key: `s-${hash(JSON.stringify(answers))}`, answers, options: opts.map(toOption), tabs: parseTabs(lines[tabsAt]), context: null };
+    }
     const multiSelect = answerOpts.some((o) => o.checked != null);
     const chosenAt = answerOpts.findIndex((o) => o.chosen);
     const tabs = parseTabs(lines[tabsAt]);
@@ -271,6 +286,14 @@ export function parseScreen(raw) {
 /** "←  ☒ Cor  ☐ Fruta  ✔ Submit  →" → abas, com a atual e as feitas. */
 function parseTabs(line) {
   const out = [];
+  // 2.1.340: "Ask  Cor ✔   Fruta   Submit" — o ✔ depois do nome é a respondida
+  if (NEW_TABS.test(line)) {
+    for (const part of line.replace(/^\s*Ask/, '').split(/\s+·\s+|\s{2,}/)) {
+      const label = part.replace(/\s*✔\s*$/, '').trim();
+      if (label) out.push({ label, done: /✔\s*$/.test(part), submit: label === 'Submit' });
+    }
+    return out;
+  }
   const re = /([☐☒✔])\s+([^☐☒✔←→]+?)(?=\s{2,}|\s*[☐☒✔←→]|\s*$)/g;
   let m;
   while ((m = re.exec(line))) {

@@ -6,7 +6,7 @@
 //
 // Fora da CI: precisa do Claude Code instalado e logado, e gasta um pouco do limite (Haiku).
 // Use um núcleo ISOLADO (HC_SESSION próprio), nunca o do dia a dia:
-//   TM=C:/caminho/tm.exe HC_SESSION=prova node terminus-tests/e2e/matrix.mjs ask1 ask2 multi bash plan fetch list yesno duas ask2screen
+//   TM=C:/caminho/tm.exe HC_SESSION=prova TERMINUS_E2E_WORK=C:/pasta/fora/de/repo node terminus-tests/e2e/matrix.mjs ask1 ask2 multi bash plan fetch list yesno duas ask2screen
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,8 +21,11 @@ if (!process.env.HC_SESSION) {
   console.error('defina HC_SESSION (um núcleo isolado, nunca o do dia a dia)');
   process.exit(2);
 }
-const CLAUDE = process.env.CLAUDE || path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
-const work = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'work');
+// não CLAUDE: no Windows o nome não diferencia maiúscula, e uma variável `claude` do ambiente o tomaria
+const CLAUDE = process.env.TERMINUS_E2E_CLAUDE || path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
+// Uma pasta FORA de repositório git: dentro de um, o Claude Code pergunta se confia no repositório
+// inteiro antes de começar (e a matriz não responde por você).
+const work = process.env.TERMINUS_E2E_WORK || path.join(os.tmpdir(), 'terminus-e2e-work');
 fs.mkdirSync(work, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,13 +42,22 @@ const tm = (args) =>
 
 let listed = [];
 const term = createTerm({ terminals: () => listed, rows: () => null, tm });
+// O `tm ls --json` da linha de comando é um resumo (sem pid nem foreground); o registro inteiro,
+// como o `terminals()` do app o tem, vem do `tm get`.
 async function refreshList() {
   const r = await tm(['ls', '--json']);
+  let short = [];
   try {
-    listed = JSON.parse(r.stdout).terminals ?? [];
-  } catch {
-    listed = [];
+    short = JSON.parse(r.stdout).terminals ?? [];
+  } catch {}
+  const full = [];
+  for (const t of short) {
+    const g = await tm(['get', t.address, '--json']);
+    try {
+      full.push(JSON.parse(g.stdout));
+    } catch {}
   }
+  listed = full;
 }
 
 const SCEN = {
@@ -203,7 +215,11 @@ async function run(name) {
     pending = s ? mergePending(s, fromT) : fromT;
   }
   if (!reg) return done({ name, ok: false, why: 'a sessão não apareceu em ~/.claude/sessions com o pid deste terminal' });
-  if (!pending) return done({ name, ok: false, why: 'nenhuma pendência detectada em 120 s' });
+  if (!pending) {
+    // o que havia: o estado da sessão e o fim da tela, para a causa aparecer
+    const screen = ((await lines()) ?? []).filter((l) => l.trim()).slice(-14).join('\n    ');
+    return done({ name, ok: false, why: `nenhuma pendência detectada em 120 s (estado: ${stateNow()}; transcript: ${transcript() ?? 'nenhum'})\n    ${screen}` });
+  }
 
   if (sc.rounds) {
     await sleep(1500);
@@ -227,7 +243,8 @@ async function run(name) {
   try {
     r = await answerPending({ pending, answer: sc.answer(pending), io });
   } catch (e) {
-    return done({ name, ok: false, detected: summary, why: String(e?.message ?? e) });
+    const qs = JSON.stringify((pending.questions ?? []).map((q) => ({ q: q.question, options: q.options?.map((o) => o.label) })));
+    return done({ name, ok: false, detected: summary, why: `${e?.message ?? e} · perguntas: ${qs}` });
   }
   await sleep(4000);
   let ok = !!r.ok;
