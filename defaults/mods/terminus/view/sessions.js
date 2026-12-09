@@ -2,6 +2,8 @@
 // chips (modelo, esforço, modo), o contexto, a pasta e o branch, e a pendência.
 // Com grupos (G1), as sessões entram nas caixas deles (view/groups.js), o líder primeiro, e depois vêm
 // as "Sem grupo"; a linha ganha a marca de líder, a persona, o "temporário", o @nome e o "na fila: …".
+// Com os gatilhos (T1): o cartão do gatilho que pede confirmação no alto; na linha, o valor que o gatilho olha
+// (âmbar quando passou; o clique abre o gatilho); o clique no modelo/esforço abre a aba Modelo com a sessão marcada.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { T } from "../texts.js";
@@ -13,6 +15,7 @@ import { tierColor, chip, stateDot, stateColor, bar, ago, span, section } from "
 import { pendingCard, pruneCards } from "./card.js";
 import { groupsView } from "./groups.js";
 import { groupColor, queueChip } from "./groups-calc.js";
+import { watchChip, openModels, modelTip, panelTriggerCard } from "./trigger-watch.js";
 
 // O que a sessão está fazendo, em palavras (o Claude Code diz "input needed" por dentro; aqui vale o que a pessoa tem a fazer).
 function stateText(s, now) {
@@ -49,14 +52,29 @@ function modeLabel(mode) {
   return T.mode[mode] ?? mode;
 }
 
+// O modelo e o esforço: um botão que abre a aba Modelo com a sessão marcada (o `model-btn` do Electron); nas
+// sessões do Codex e do OpenCode, só o texto (o modelo delas não se troca por aqui).
+function modelButton(t, s, kids) {
+  const el = h_flex().id(`session-${s.id}-model`).gap(5).items_center().flex_none().rounded(4).children(kids);
+  if (s.agent && s.agent !== "agy") return el;
+  return el.cursor_pointer().tooltip(modelTip).hover((e) => e.bg(t.hover))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      openModels(s.id);
+    });
+}
+
 function chips(t, s) {
   const out = [];
+  const model = [];
   if (s.model) {
     const { name, tag } = splitModelLabel(s.model.label);
-    out.push(chip(name, t.foreground, t));
-    if (tag) out.push(chip(tag, t.dim, t));
+    model.push(chip(name, t.foreground, t));
+    if (tag) model.push(chip(tag, t.dim, t));
   }
-  if (s.effort) out.push(chip(s.effort, t.muted, t));
+  if (s.effort) model.push(chip(s.effort, t.muted, t));
+  if (model.length) out.push(modelButton(t, s, model));
   if (s.thinking) out.push(chip("∴", t.muted, t));
   if (s.fast) out.push(chip("↯", t.ansi3, t));
   if (s.mode) out.push(chip(modeLabel(s.mode), s.mode === "bypassPermissions" ? t.ansi1 : t.muted, t));
@@ -109,6 +127,7 @@ function row(t, s, now, snap) {
   const tier = ctxTier(pct);
   const waiting = s.state === "waiting" || Boolean(s.pending);
   const queued = queueChip(G, s.queue);
+  const watch = watchChip(t, s, snap);
   return v_flex().id(`session-${s.id}`).gap(5).px(10).py(8).rounded(8)
     .when(waiting, (el) => el.bg(t.blocked + "14"))
     .hover((el) => el.bg(t.hover))
@@ -124,7 +143,9 @@ function row(t, s, now, snap) {
       .when(Boolean(queued), (el) => el.child(h_flex().id(`session-${s.id}-queue`).gap(3).items_center().min_w(0).flex_shrink().px(5).rounded(4).bg(t.raised)
         .text_size(10.5).text_color(t.muted).tooltip(queued.tip)
         .child(div().flex_none().text_color(t.ansi3).child("ϟ"))
-        .child(div().min_w(0).truncate().child(queued.text + (queued.why ? ` · ${queued.why}` : ""))))))
+        .child(div().min_w(0).truncate().child(queued.text + (queued.why ? ` · ${queued.why}` : "")))))
+      // o valor que o gatilho olha (T1): "ϟ Contexto 86%", âmbar quando já passou do limiar
+      .when(Boolean(watch), (el) => el.child(watch)))
     .child(h_flex().pl(16).gap(5).flex_wrap().items_center().children(chips(t, s)))
     .child(h_flex().pl(16).gap(10).items_center().min_w(0)
       .when(pct != null, (el) => el.child(h_flex().gap(6).items_center().flex_none()
@@ -168,6 +189,9 @@ export function sessionsView(t, snap, now, actions) {
   pruneCards(snap); // quem deixou de ter pendência larga o estado do cartão
   const box = v_flex().gap(2).px(4).pb(6).flex_none()
     .child(div().px(4).child(section(t, T.sessions, counts(t, snap.counts))));
+  // o gatilho que pede confirmação (T1), no alto: Rodar agora / Ignorar (no espelho, só para ler)
+  const tcard = panelTriggerCard(t, snap, now, actions);
+  if (tcard) box.child(tcard);
   if (!list.length) {
     box.child(v_flex().gap(4).items_center().px(12).py(24)
       .child(div().text_size(13).text_color(t.muted).child(T.noSessions))
