@@ -1,0 +1,265 @@
+{
+  "_": "Terminus: de onde veio cada módulo de lib/ e cada teste de terminus-tests/electron/ (L1). Receita lida por terminus-tests/electron-sync.mjs (recopia) e travada por terminus-tests/lib-sources.test.mjs. Os sha256 são do texto com \\n.",
+  "electron": {
+    "root": "C:\\Users\\ana\\znotch",
+    "commit": "c2601d8",
+    "version": "0.2.56"
+  },
+  "libs": {
+    "relay.js": {
+      "from": "src/shared/relay.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "8f02a7d42dd03ac95b10b5bc4efe0383ce0fb85555c64b6492c5f98b3b66e26f",
+      "copySha256": "cf71aa45bf341eb797863c2503c249e887591d2e8e1be86ce274685e87b874e1"
+    },
+    "links.js": {
+      "from": "src/shared/links.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "2933d347209b74ab00c1687258844e9dbc4ac7ea0cc3392b7ad5bf973200a39b",
+      "copySha256": "89f13badbdd989fee8d8c5552d3810defe54fb7088d07b77e3132d8a2886bc9c"
+    },
+    "leader.js": {
+      "from": "src/shared/leader.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "39dd24a9f1717af273102848bac72cf0a0788e76299a78e25aad6dfba3d35d47",
+      "copySha256": "363b1bd8268af1d548420f3bd5adbee029e6d64a5b1cf85c1a3f3ea09135af48"
+    },
+    "roles.js": {
+      "from": "src/shared/roles.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "7906b8fabaff071ffd7dd6e2b0d20b1f86f506caf4bdef69a06ac9d706bd95c2",
+      "copySha256": "0cfbc267a373232479b40b9a9afee9d4450e4c63cfc151d735a6db9db747cd97"
+    },
+    "personas.js": {
+      "from": "src/shared/personas.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "53b67b94dbb7bcea52f169ed5ba4edb45c717f949516f7506f5902aeed2d88c5",
+      "copySha256": "b1491d73cb33a98bad860fca154298f49aa030f01c5839debb41d57143c2ce8b"
+    },
+    "automation.js": {
+      "from": "src/shared/automation.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "b68a2b6e5072bf73b146da0207226b7e8f5162a74c9b1443041619681db1e129",
+      "copySha256": "11b560c955a2bbcfd87d88866fcdb017390c7864b25454310bca2a24a4bf94c1"
+    },
+    "terminal-look.js": {
+      "from": "src/shared/terminal-look.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "25ac5e3bf318bfb50d14f85f14adf569b4a346b28bab6b6280815a5d39f6845a",
+      "copySha256": "5808529cca8223ec7e08ad771ab7329063020c2989768b141af7f1658903411c"
+    },
+    "assistant.js": {
+      "from": "src/shared/assistant.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "0a99f30bf250dbfb8dfe3d389630337faf108eff97277f94a0d1f3bbaab5cb83",
+      "copySha256": "d1db8d37bcd4278f05a00bb5ebb945045dce4361ff3b120f14d99a6a3f6b0d8d"
+    },
+    "assistant-acts.js": {
+      "from": "src/shared/assistant-acts.mjs",
+      "kind": "file",
+      "notes": [
+        "actSummary usa Date#toLocaleString(\"pt-BR\", …) só para mostrar a hora de um lembrete; o QuickJS não tem Intl e ignora o locale (a hora sai em outro formato, sem efeito nas regras). Não mudei, para não divergir do original."
+      ],
+      "patches": [],
+      "originalSha256": "6df9234906ff09da3fd19e6a90f1dcd0e3f81b17a7e15d7ad037be39fccc0fff",
+      "copySha256": "8f2f4d0b92d577e6a728627f12183fd25df261d1b0aee0c0befd02c0c58659e8"
+    },
+    "automation-engine.js": {
+      "from": "src/main/automation-engine.mjs",
+      "kind": "file",
+      "notes": [
+        "usa setTimeout/clearTimeout (gravar em 3 s): o serviço do mod instala os dele em globalThis (3.5 do desenho). A leitura e a gravação vão pelo adaptador lib/automation-store.js."
+      ],
+      "patches": [],
+      "originalSha256": "e1cdd625ab2da063b986c7db1befb626c929f6084e8360f9034d9bff00ea7eac",
+      "copySha256": "6c4cfb4978bcf8b140fc9703007e7c19b79fe559ab3ba10aa9aa20e4ad710892"
+    },
+    "automation-store.js": {
+      "from": "src/main/automation-store.mjs",
+      "kind": "adapter",
+      "node": "fs, process",
+      "notes": [
+        "o original usa fs síncrono e process.pid; este é o adaptador NOSSO, com setAutomationsIo({ readSync, write, rename?, onError? }) e as mesmas exportações (EMPTY, loadAutomations, saveAutomations). Ver o cabeçalho do arquivo."
+      ],
+      "originalSha256": "0307535a6e470b5efa4137d26fb4e7a0d85adddf86acdc6e7dbbcccf86d08287",
+      "copySha256": "f9368ceddf2da0ac23cb155b3bdbf485da16fe30768d6c73b2c6d1998e26fd9c"
+    },
+    "reopen.js": {
+      "from": "src/main/reopen.mjs",
+      "kind": "file",
+      "notes": [
+        "o arquivo inteiro é puro (sem Node), então vem inteiro e não só cwdFromTranscript e startupStep: os testes do Electron valem sem recorte. O mod usa as duas; reopenCommand (console, wt, osascript) fica sem uso no Herdr (decisão D6: reabrir é sempre uma aba)."
+      ],
+      "patches": [],
+      "originalSha256": "70b622e7b76d3be1a9bc91d890882a6277b102afadcb05f5bccf9a9a64a681df",
+      "copySha256": "c169893191fc1b348f4ad34756d4f7b9958ba587c60a52299b783d19b8598c0c"
+    },
+    "relay-host.js": {
+      "from": "src/main/relay-host.mjs",
+      "kind": "functions",
+      "functions": [
+        "codexPromptEmpty",
+        "resolveSender",
+        "toolText"
+      ],
+      "node": "fs, net, os, path e process: o canal, o arquivo e o endereço",
+      "originalSha256": "fea59084a9b6aa43a0b0ec6ba6a9134019a1798b49d5d410d90972f7bb5027d3",
+      "copySha256": "891c3e1212dc82fcce0b7bddb715519cec9294ecf0f8b675857d9b5501eb884b",
+      "functionSha256": {
+        "codexPromptEmpty": "17242ae42165ed7693b0b785ff1c05af6da680f3675d7a4f14f5f9671be1bf2a",
+        "resolveSender": "2eb37a52d50fdc2d4c45d11462edc6bbbbbbc96f92c1af9788aa78c5160254e2",
+        "toolText": "ac64b761b32772022573bb63f16b6490350ca38c1bb6dcac48fdfe6efc6cd09b"
+      }
+    },
+    "config-io.js": {
+      "from": "src/main/config-io.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "bef609f20946578ad35f166b092f5d2be0029030a91b7aabb83c3ebdfc080dd9",
+      "copySha256": "696e2cca758991110f95f6c22b7b047a6877630b672f3d01c97baebf8858458a"
+    }
+  },
+  "tests": {
+    "relay.test.mjs": {
+      "from": "src/shared/relay.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "e9b6e389c92d9b5ca30347c7b15476ce7c2d7c05995d74d3cd45cae3b01099a2",
+      "copySha256": "2f2df75fea4f7c2fa580068ce2123e3fb8f93015435ea54ae01403cdb467deae"
+    },
+    "links.test.mjs": {
+      "from": "src/shared/links.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "275fba2d72b4dc642fb597d9864a436303ba6ac19b06bffda90c9fc7b0a5cf46",
+      "copySha256": "731de2acaf53b2bc083217c8a43178ad6d52578d75f1e1d23db89fe90e487256"
+    },
+    "leader.test.mjs": {
+      "from": "src/shared/leader.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "dbba1524b706a66d0e5cb3692ebed82418482d6afeb423c31d5cee4a5c8de15e",
+      "copySha256": "39e69f99f835348a2194f0e7dbd327268b84818cd7adc4c4fd0aed735d8b0bb0"
+    },
+    "roles.test.mjs": {
+      "from": "src/shared/roles.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "696f11fdd4fd2511c9fa5884f88aaf20cc849e51c24367d37f3bb99b52bdb8a8",
+      "copySha256": "69c4022ddd38df6a5068a9d877347a5e5972e4e55396d545e4587f7a3af7d7bb"
+    },
+    "personas.test.mjs": {
+      "from": "src/shared/personas.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "5e426219f622df3fa94bea46270161c16f57126e8899a646e75c696431360c8c",
+      "copySha256": "67b71d8f21d6ab0de87f6e32953f2a6805168e4431eae2518f872b22c6cf8555"
+    },
+    "automation.test.mjs": {
+      "from": "src/shared/automation.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "a6533df06f3e8a38ce6bf32e1ff8ce32a1f9f592f70b610ce43bb90fc92b1e0b",
+      "copySha256": "4581683638a0d0500d413fceebe66f1344dac5fb5dbbb20fbd759de92631ab3b"
+    },
+    "automation-engine.test.mjs": {
+      "from": "src/main/automation-engine.test.mjs",
+      "kind": "file",
+      "notes": [
+        "prelúdio de duas linhas: liga o io do adaptador automation-store.js ao node:fs (terminus-tests/automation-io-node.mjs). O resto é o original."
+      ],
+      "patches": [
+        {
+          "find": "import { loadAutomations } from './automation-store.mjs';",
+          "replace": "import { loadAutomations, setAutomationsIo } from './automation-store.mjs';\nimport { nodeAutomationsIo } from '../automation-io-node.mjs';\n\n// Terminus (prelúdio): o io do adaptador lib/automation-store.js ligado ao node:fs, como o Electron grava.\nsetAutomationsIo(nodeAutomationsIo());"
+        }
+      ],
+      "originalSha256": "4bfad6b64c9251ad44dc20f21c9d19af87627b5acd48c31be1f6a86732865e8f",
+      "copySha256": "29fa4d7371a71bda141306e793a1f28cf21dc63762fae1d9573dd4a0021d3fcd"
+    },
+    "automation-store.test.mjs": {
+      "from": "src/main/automation-store.test.mjs",
+      "kind": "file",
+      "notes": [
+        "roda os testes do automation-store do Electron contra o adaptador, com o io do node:fs (sem `rename`, para provar a cópia do arquivo ilegível). O resto é o original."
+      ],
+      "patches": [
+        {
+          "find": "import { loadAutomations, saveAutomations } from './automation-store.mjs';",
+          "replace": "import { setAutomationsIo, loadAutomations, saveAutomations } from './automation-store.mjs';\nimport { nodeAutomationsIo } from '../automation-io-node.mjs';\n\n// Terminus (prelúdio): o io do adaptador lib/automation-store.js ligado ao node:fs, como o Electron grava.\nsetAutomationsIo(nodeAutomationsIo());"
+        }
+      ],
+      "originalSha256": "844fa91eea66e6aa49ce313fbb58389e4e716640c9bc55531599f6843e45a543",
+      "copySha256": "79e57846273e785309cc4351a8c36aa16528c45eda83a64696b0178935ac98ef"
+    },
+    "terminal-look.test.mjs": {
+      "from": "src/shared/terminal-look.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "91b2df69aa229bbac63668c53c28022794ea7e48866ca16376c0d2c94251e588",
+      "copySha256": "f0ed467fe6f1ee95803889916a6b1e14b35cdf4fae22dea1a13d8d945dc55e25"
+    },
+    "reopen.test.mjs": {
+      "from": "src/main/reopen.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "b4c5df8fd7e3556ecbd359f974d1f8781ba1e3227736466ce52b8e6ea11e08f6",
+      "copySha256": "02063a0e63219f36fcc0b9c41a1beaa094c24be4fa4ea1258051867eac3f80f3"
+    },
+    "relay-host.test.mjs": {
+      "from": "src/main/relay-host.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes das funções puras (codexPromptEmpty e resolveSender): os outros sobem o canal de verdade (node:net) e o mcp-server.cjs, e ficam no Electron. A parte do canal será do R1 (Rust) e do G3."
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { codexPromptEmpty, resolveSender } from '../../defaults/mods/terminus/lib/relay-host.js';"
+      ],
+      "only": [
+        "a caixa do Codex: vazia",
+        "quem pediu: o processo pai",
+        "a caixa do Codex com as linhas em branco"
+      ],
+      "originalSha256": "865f47cdf88da55d735e773b94cd32b9a642e1563396db20d3e249576e19c423",
+      "copySha256": "ed8c11ffe306e4dc4f605da13f82866d622c401614ff1dbf7140cdb534f0f51b"
+    },
+    "assistant.test.mjs": {
+      "from": "src/shared/assistant.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "54cd37e30a17381b19657394e133760898252bc23ec9f0257c2f312149e7e870",
+      "copySha256": "87ed189e016fd1240f602387529f2c24a727583aff3d99f224ae27853c08f0cd"
+    },
+    "assistant-card.test.mjs": {
+      "from": "src/shared/assistant-card.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "86f216679b4f1f9598884d07a64ced67ea2c1ae4a68f295374a1c9a250f9fd90",
+      "copySha256": "df715747fbd9e9ae72534de55949d3221c3878c13b1af948ed1dfe8c1f0aad2b"
+    },
+    "assistant-acts.test.mjs": {
+      "from": "src/shared/assistant-acts.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "bd6f64ddb4dfc61084ebc9d92822903d939f2c406e34dda31a952c5d6217fb79",
+      "copySha256": "66c22cbfcb2224c995410222466210dee834d0989bcd13c333ac2ccf3d0a5173"
+    },
+    "config-io.test.mjs": {
+      "from": "src/main/config-io.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "4a7acfe0e073456e80b20d48661d94c156c19534cea1d9eefbfee7a3407c799d",
+      "copySha256": "f0e545f5848293e41193383bf537c4908fc55635f7b035b8492db3731bdcea9e"
+    }
+  }
+}

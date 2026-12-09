@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// Terminus: recopia do Terminus em Electron (Cassseb/terminus) os módulos puros e os testes dele,
+// conforme a receita de defaults/mods/terminus/lib/SOURCES.json. Fica FORA da CI (a CI não tem o
+// Electron); quem trava as cópias na CI é terminus-tests/lib-sources.test.mjs.
+//
+//   node terminus-tests/electron-sync.mjs            confere: lista o que o Electron mudou depois
+//                                                    do commit do SOURCES.json e as cópias mexidas
+//                                                    (sai com 1 se houver algo)
+//   node terminus-tests/electron-sync.mjs --write    recopia tudo (lib e testes), atualiza os sha256
+//                                                    e o commit do SOURCES.json
+//   node terminus-tests/electron-sync.mjs --ack-adapter   o adaptador (lib/automation-store.js) é
+//                                                    nosso: depois de reler a mudança do Electron e
+//                                                    ajustar à mão, grava o sha256 novo dele
+//
+// O Electron nunca é gravado: só lido (C:\Users\ana\znotch, ou TERMINUS_ELECTRON_SRC).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const APP = path.resolve(HERE, '..');
+export const LIB_DIR = path.join(APP, 'defaults', 'mods', 'terminus', 'lib');
+export const TESTS_DIR = path.join(HERE, 'electron');
+export const SOURCES_FILE = path.join(LIB_DIR, 'SOURCES.json');
+
+/** O texto sempre com \n: o sha256 não pode depender do autocrlf do git. */
+export const norm = (t) => String(t).replace(/\r\n/g, '\n');
+export const sha256 = (t) => crypto.createHash('sha256').update(norm(t), 'utf8').digest('hex');
+
+export function readManifest() {
+  return JSON.parse(fs.readFileSync(SOURCES_FILE, 'utf8'));
+}
+
+/** A raiz do Electron, se existir nesta máquina (senão null: a CI, outro PC). */
+export function electronRoot(manifest) {
+  const root = process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root;
+  return root && fs.existsSync(path.join(root, 'src')) ? root : null;
+}
+
+export function readOriginal(root, from) {
+  try {
+    return norm(fs.readFileSync(path.join(root, ...from.split('/')), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O texto de uma função exportada, com o comentário que vem logo acima: do primeiro `//`, `/**` ou
+ * ` *` contíguo até a linha `}` na coluna 0. É o que o SOURCES.json hasheia e o que se copia.
+ */
+export function functionText(src, name) {
+  const lines = norm(src).split('\n');
+  const re = new RegExp(`^export (?:async )?function ${name}\\b`);
+  const i = lines.findIndex((l) => re.test(l));
+  if (i < 0) return null;
+  let start = i;
+  while (start > 0 && /^(\/\/|\/\*\*| \*)/.test(lines[start - 1])) start--;
+  let end = i;
+  while (end < lines.length && lines[end] !== '}') end++;
+  if (end >= lines.length) return null;
+  return lines.slice(start, end + 1).join('\n');
+}
+
+/** Um bloco `test('título', …);` do arquivo de testes: da linha `test(` até a `});` da coluna 0. */
+export function testBlock(src, title) {
+  const lines = norm(src).split('\n');
+  const i = lines.findIndex((l) => l.startsWith(`test('${title}`));
+  if (i < 0) return null;
+  let end = i;
+  while (end < lines.length && lines[end] !== '});') end++;
+  if (end >= lines.length) return null;
+  return lines.slice(i, end + 1).join('\n');
+}
+
+/** Os imports do original apontam para .mjs; o mod usa .js, tudo plano em lib/. */
+export function rewriteLibImports(text) {
+  return text.replace(/(from\s+)'(?:\.\/|\.\.\/shared\/)([\w-]+)\.mjs'/g, "$1'./$2.js'");
+}
+
+/** Nos testes, os imports `./x.mjs` (estáticos e `await import(...)`) passam a apontar para as cópias em lib/. */
+export function rewriteTestImports(text) {
+  return text.replace(/(from\s+|import\()'\.\/([\w-]+)\.mjs'/g, "$1'../../defaults/mods/terminus/lib/$2.js'");
+}
+
+/** Cada patch é um achado-e-troca exato, que tem de acertar uma vez só; senão a receita quebrou. */
+export function applyPatches(text, patches = [], label = '') {
+  let out = text;
+  for (const p of patches) {
+    const n = out.split(p.find).length - 1;
+    if (n !== 1) throw new Error(`${label}: o patch "${String(p.find).slice(0, 50)}…" acertou ${n} vezes (era para ser 1) — o Electron mudou?`);
+    out = out.replace(p.find, () => p.replace);
+  }
+  return out;
+}
+
+function libHeader(entry, manifest) {
+  const e = manifest.electron;
+  const lines = [`// Terminus: trazido do Terminus em Electron (Cassseb/terminus, ${entry.from}, ${e.commit}), sem mudar a lógica.`];
+  if (entry.kind === 'functions') {
+    lines.push(`// Só as funções puras (${entry.functions.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
+  } else {
+    lines.push('// Só os imports apontam para .js.');
+  }
+  for (const n of entry.notes ?? []) lines.push(`// Terminus: ${n}`);
+  lines.push('// A origem e o sha256 do original estão em lib/SOURCES.json; mexer aqui quebra terminus-tests/lib-sources.test.mjs.');
+  return lines.join('\n');
+}
+
+function testHeader(entry, manifest) {
+  const lines = [`// Terminus: os testes do Terminus em Electron (Cassseb/terminus, ${entry.from}, ${manifest.electron.commit}), sem mudar,`, '// rodando contra as cópias em defaults/mods/terminus/lib.'];
+  for (const n of entry.notes ?? []) lines.push(`// Terminus: ${n}`);
+  return lines.join('\n');
+}
+
+/** A cópia de um módulo de lib/, a partir do original (kind "file" ou "functions"). */
+export function buildLib(entry, original, manifest) {
+  const label = entry.from;
+  if (entry.kind === 'file') {
+    const body = rewriteLibImports(applyPatches(norm(original), entry.patches, label));
+    return `${libHeader(entry, manifest)}\n${body}`;
+  }
+  if (entry.kind === 'functions') {
+    const blocks = entry.functions.map((name) => {
+      const t = functionText(original, name);
+      if (t == null) throw new Error(`${label}: a função ${name} não está mais no original`);
+      return t;
+    });
+    return `${libHeader(entry, manifest)}\n\n${blocks.join('\n\n')}\n`;
+  }
+  throw new Error(`${label}: kind ${entry.kind} não se gera`);
+}
+
+/** A cópia de um arquivo de testes (kind "file", ou "tests": só os testes listados em `only`). */
+export function buildTest(entry, original, manifest) {
+  const label = entry.from;
+  if (entry.kind === 'file') {
+    const body = rewriteTestImports(applyPatches(norm(original), entry.patches, label));
+    return `${testHeader(entry, manifest)}\n${body}`;
+  }
+  if (entry.kind === 'tests') {
+    const blocks = entry.only.map((title) => {
+      const t = testBlock(original, title);
+      if (t == null) throw new Error(`${label}: o teste "${title}" não está mais no original`);
+      return t;
+    });
+    return `${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${blocks.join('\n\n')}\n`;
+  }
+  throw new Error(`${label}: kind ${entry.kind} não se gera`);
+}
+
+/** Todas as entradas, na forma [grupo, nome, entrada, caminho da cópia]. */
+export function entries(manifest) {
+  const out = [];
+  for (const [name, e] of Object.entries(manifest.libs)) out.push(['lib', name, e, path.join(LIB_DIR, name)]);
+  for (const [name, e] of Object.entries(manifest.tests)) out.push(['teste', name, e, path.join(TESTS_DIR, name)]);
+  return out;
+}
+
+function electronHead(root) {
+  try {
+    return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function gitDiffStat(root, commit, from) {
+  try {
+    return execFileSync('git', ['-C', root, 'diff', '--stat', commit, '--', from], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Confere (sem gravar nada) e devolve os problemas. */
+export function check(manifest, root) {
+  const problems = [];
+  for (const [group, name, e, file] of entries(manifest)) {
+    const label = `${group} ${name}`;
+    const orig = readOriginal(root, e.from);
+    if (orig == null) problems.push({ label, what: 'sumiu do Electron', from: e.from });
+    else if (sha256(orig) !== e.originalSha256) problems.push({ label, what: 'o Electron mudou', from: e.from });
+    if (!fs.existsSync(file)) problems.push({ label, what: 'a cópia não existe' });
+    else if (sha256(fs.readFileSync(file, 'utf8')) !== e.copySha256) problems.push({ label, what: 'a cópia foi mexida' });
+  }
+  return problems;
+}
+
+/** Recopia tudo: regrava as cópias e os sha256. Só os `adapter` ficam de fora (são nossos). */
+export function write(manifest, root) {
+  const head = electronHead(root);
+  if (head) manifest.electron.commit = head;
+  const done = [];
+  for (const [group, name, e, file] of entries(manifest)) {
+    const orig = readOriginal(root, e.from);
+    if (orig == null) throw new Error(`${e.from}: não existe no Electron`);
+    if (e.kind === 'adapter') {
+      if (sha256(orig) !== e.originalSha256) done.push(`${group} ${name}: o original mudou — adaptador NÃO regravado (é nosso; ajuste à mão e rode --ack-adapter)`);
+      continue;
+    }
+    const text = group === 'lib' ? buildLib(e, orig, manifest) : buildTest(e, orig, manifest);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    e.originalSha256 = sha256(orig);
+    e.copySha256 = sha256(text);
+    if (e.kind === 'functions') {
+      e.functionSha256 = Object.fromEntries(e.functions.map((f) => [f, sha256(functionText(orig, f))]));
+    }
+    done.push(`${group} ${name}: regravado`);
+  }
+  fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
+  return done;
+}
+
+function ackAdapters(manifest, root) {
+  const done = [];
+  for (const [group, name, e, file] of entries(manifest)) {
+    if (e.kind !== 'adapter') continue;
+    const orig = readOriginal(root, e.from);
+    if (orig == null) continue;
+    e.originalSha256 = sha256(orig);
+    e.copySha256 = sha256(fs.readFileSync(file, 'utf8'));
+    done.push(`${group} ${name}: sha256 anotado`);
+  }
+  fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
+  return done;
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const manifest = readManifest();
+  const root = electronRoot(manifest);
+  if (!root) {
+    console.error(`O Electron não está em ${process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root} (use TERMINUS_ELECTRON_SRC).`);
+    process.exit(2);
+  }
+  if (args.includes('--write')) {
+    for (const l of write(manifest, root)) console.log(l);
+    console.log(`\nCommit do Electron: ${manifest.electron.commit}. Rode: node --test terminus-tests/*.test.mjs terminus-tests/electron/*.test.mjs`);
+    return;
+  }
+  if (args.includes('--ack-adapter')) {
+    for (const l of ackAdapters(manifest, root)) console.log(l);
+    return;
+  }
+  const problems = check(manifest, root);
+  const head = electronHead(root);
+  console.log(`Electron em ${root}: HEAD ${head ?? '?'}, cópias feitas do ${manifest.electron.commit}.`);
+  if (!problems.length) {
+    console.log('Tudo igual: nada a recopiar.');
+    return;
+  }
+  for (const p of problems) {
+    console.log(`- ${p.label}: ${p.what}`);
+    if (p.what === 'o Electron mudou') {
+      const stat = gitDiffStat(root, manifest.electron.commit, p.from);
+      if (stat) console.log(`    ${stat.split('\n').join('\n    ')}`);
+    }
+  }
+  console.log('\nPara recopiar: node terminus-tests/electron-sync.mjs --write (o adaptador automation-store.js é à mão).');
+  process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
