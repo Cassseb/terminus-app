@@ -73,6 +73,8 @@ const pt = {
   notice: {
     done: (name) => `${name} terminou`,
     asks: (name) => `${name} espera você`,
+    nothingToAnswer: "não há pergunta aberta que se responda por número aqui",
+    answerFailed: (name, error) => `Não respondi${name ? ` ${name}` : ""}: ${error}`,
     draftLost: (name) => `Seu rascunho${name ? ` em ${name}` : ""} foi para a área de transferência: não consegui devolvê-lo igual ao terminal. Cole com Ctrl+V (⌘V no Mac).`,
     draftStashed: (name) => `Seu rascunho${name ? ` em ${name}` : ""} ficou guardado no Claude Code: ele volta sozinho depois da próxima mensagem (ou com Ctrl+S na caixa vazia), e está também na área de transferência.`,
   },
@@ -232,6 +234,8 @@ const en = {
   notice: {
     done: (name) => `${name} finished`,
     asks: (name) => `${name} needs you`,
+    nothingToAnswer: "no open question here takes a numbered answer",
+    answerFailed: (name, error) => `Couldn't answer${name ? ` ${name}` : ""}: ${error}`,
     draftLost: (name) => `Your draft${name ? ` in ${name}` : ""} went to the clipboard: it couldn't be put back in the terminal as it was. Paste it with Ctrl+V (⌘V on a Mac).`,
     draftStashed: (name) => `Your draft${name ? ` in ${name}` : ""} is stashed in Claude Code: it comes back after the next message (or with Ctrl+S in the empty box), and it's on the clipboard too.`,
   },

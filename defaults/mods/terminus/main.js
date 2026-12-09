@@ -2,11 +2,12 @@
 // O motor de dados (store.js) entrega o "retrato"; esta tela só o desenha.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, window, props, notify, playSound } from "herdr";
+import { theme, window, props, notify, playSound, nextCommand } from "herdr";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
 import { start } from "./store.js";
 import { T } from "./texts.js";
 import { noticesBetween } from "./notices.js";
+import { answerByNumber } from "./shortcut.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
 
@@ -31,6 +32,20 @@ export default class Terminus extends View {
     );
     // O cartão responde por aqui; o cx do init dura (é o que espera entre as teclas).
     this.actions = { answer: (id, answer) => engine.answer(id, answer, cx) };
+    // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`): a opção N da 1ª pergunta aberta.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        const m = /^answer-([1-9])$/.exec(String(c));
+        if (!m) continue;
+        const pick = answerByNumber(this.snap, Number(m[1]));
+        const r = pick ? await this.actions.answer(pick.sessionId, pick.answer) : { error: T.notice.nothingToAnswer };
+        if (!r?.ok) {
+          this.notice = { kind: "answer", sessionId: pick?.sessionId ?? null, error: r?.error ?? T.card.failed, at: Date.now() };
+          cx.notify();
+        }
+      }
+    });
     // Os tempos ("há 5 min", "reinicia em 2h") andam sozinhos: repinta de vez em quando.
     cx.timer.every(15000, (cx) => {
       if (this.notice && Date.now() - this.notice.at > NOTICE_MS) this.notice = null;
@@ -69,8 +84,9 @@ export default class Terminus extends View {
 
 // O aviso do rascunho que o Terminus guardou para responder e não conseguiu devolver igual.
 function noticeText(n, snap) {
-  if (n.kind !== "draft") return null;
   const name = snap?.sessions?.find((s) => s.id === n.sessionId)?.name ?? "";
+  if (n.kind === "answer") return T.notice.answerFailed(name, n.error);
+  if (n.kind !== "draft") return null;
   return n.stashed ? T.notice.draftStashed(name) : T.notice.draftLost(name);
 }
 
