@@ -472,9 +472,13 @@ export function createReopen(svc, deps) {
     const group = groupFor(batch.ids[0], batch.groupId);
     if (!group?.id) return log('sem grupo conhecido: nada a anunciar');
     try {
+      // o G1 resolve com { error } em vez de rejeitar: só o "não conheço este pedido" cai no plano B
       const r = await svc.request('group.announce', { id: group.id });
-      log(`grupo ${group.name ?? group.id} anunciado de novo a ${r?.announced ?? '?'} sessão(ões)`);
-      return;
+      if (!r?.error) {
+        log(`grupo ${group.name ?? group.id} anunciado de novo a ${r?.announced ?? '?'} sessão(ões)`);
+        return;
+      }
+      if (!/desconhecido|unknown/i.test(String(r.error))) return log(`não anunciei o grupo: ${r.error}`);
     } catch (e) {
       if (!/desconhecido|unknown/i.test(message(e))) return log(`não anunciei o grupo: ${message(e)}`);
     }
