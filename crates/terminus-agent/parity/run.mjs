@@ -9,6 +9,12 @@
 //
 // As cópias em electron/ são as do Electron (SOURCES.json, travadas pelo sha256).
 // O canal é sempre um da prova (TERMINUS_RELAY): o do Electron nunca é usado.
+//
+// Uma diferença de propósito: o mcp-server.cjs junta a resposta do canal pedaço por pedaço
+// (`buf += d`), e um caractere de vários bytes partido entre dois pedaços vira "��" (no Mac, onde
+// os pedaços do soquete são menores, acontece com uma resposta grande acentuada). O binário lê a
+// linha inteira e entrega o texto certo: aqui a resposta grande comparada é ASCII, e a acentuada
+// é conferida só no binário (sem U+FFFD).
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -342,7 +348,9 @@ function answer(c, req) {
     case 'unicode':
       return send({ ok: true, text: 'ação 😀 \u2028 \u0001 "aspas" \\ barra\n' });
     case 'grande':
-      return send({ ok: true, text: 'é'.repeat(30000) });
+      return send({ ok: true, text: 'abc'.repeat(20000) });
+    case 'grande-acento':
+      return send({ ok: true, text: 'é'.repeat(40000) });
     case 'texto-obj':
       return send('{"ok":true,"text":{"b":1,"10":2,"a":[1.5,1e21,-0.0,12345678901234567890]}}\n');
     case 'duas-linhas':
@@ -472,6 +480,15 @@ for (const [name, e, dir, steps] of [
   same(`mcp ${name}: o que o canal recebeu`, normSeen(a.seen), normSeen(b.seen));
   check(`mcp ${name}: o pai é quem abriu o servidor`, ppidOk(a.seen) && ppidOk(b.seen), [...a.seen, ...b.seen].map((l) => JSON.parse(l).who.ppid).join(' '));
   if (b.err) console.log(`(${name}: o stderr do agent: ${b.err.slice(0, 300)})`);
+}
+if (!selfTest) {
+  // a resposta grande acentuada: o binário entrega o texto inteiro, sem U+FFFD (a diferença de propósito)
+  const r = await seenOf('agent', mcpEnv, root, [{ write: call(1, 'terminus_inbox', { case: 'grande-acento' }), expect: 1 }]);
+  let text = null;
+  try {
+    text = JSON.parse(r.out.toString('utf8').split('\n')[0]).result.content[0].text;
+  } catch {}
+  check('mcp: uma resposta grande acentuada chega inteira, sem U+FFFD', text === 'é'.repeat(40000), `${text?.length} caracteres, U+FFFD: ${text?.includes('\uFFFD')}`);
 }
 await relay.close();
 
