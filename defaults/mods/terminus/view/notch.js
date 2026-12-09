@@ -24,7 +24,8 @@ import { theme, run, nextCommand, notify, shared, setShared, settings } from "he
 import { notch, notchAction, notchFit } from "terminus";
 import { IS_EN, T } from "../texts.js";
 import { limitsView, incidentBanner } from "./limits.js";
-import { sessionsView, totalsLine } from "./sessions.js";
+import { totalsLine } from "./sessions.js";
+import { notchSessions, notchLimitsCompact } from "./notch-sessions.js";
 import { pendingCard } from "./card.js";
 import { triggerCard, openTrigger } from "./trigger-card.js";
 import { holdOpen } from "./attach.js";
@@ -662,12 +663,30 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
   };
   if (!snap) return v_flex().id("notch-panel").w(width).h(height).flex_none().p(14).text_size(12).text_color(c.muted).border_t(1).border_color(c.line).child(BX.loading);
   const banner = incidentBanner(nt, snap);
-  const actions = { answer: (id, a) => answer(self, id, a), request: (op, payload) => request(self, op, payload) };
+  const side = layout === "side";
+  // as sessões enxutas, na ordem do Electron (quem pede você, quem trabalha, as paradas); o grupo é um chip na linha
+  const rows = notchSessions(self.t ?? nt, c, snap, now, {
+    onGo: (s, cx) => {
+      goTerminal(self, s);
+      cx.notify();
+    },
+    onAnswer: (s, cx) => {
+      if (s.pending?.key) self.dismissed.delete(s.pending.key);
+      self.cardId = s.id;
+      self.forced = false;
+      setOpen(self, false);
+      release();
+      cx.notify();
+    },
+    groups: snap.automation?.groups?.length ?? 0,
+    onGroups: () => self.link?.svc?.openManager?.("groups"),
+  });
   const limits = v_flex().id("notch-limits-in").flex_none().py(8).gap(6).on_size_change(measure("limits"))
     .when(Boolean(banner), (el) => el.child(div().px(10).child(banner)))
-    .child(limitsView(nt, snap, now));
+    .child(side ? notchLimitsCompact(c, snap, now) : limitsView(nt, snap, now));
   const sessions = v_flex().id("notch-sessions-in").flex_none().py(8).on_size_change(measure("sessions"))
-    .child(sessionsView(nt, snap, now, actions));
+    .when(side, (el) => el.border_t(1).border_color(c.line))
+    .child(rows);
   const content = layout === "side"
     ? v_flex().id("notch-column").flex_1().min_h(0).overflow_y_scrollbar().child(limits).child(sessions)
     : h_flex().flex_1().min_h(0).items_start()
@@ -819,6 +838,7 @@ function render(self, cx) {
     release();
     cx.notify();
   };
+  self.t = t;
   const ctx = { self, t, c, nt, st, snap, now, layout, F, r, sp, box, phase, row, showPanel, ringEl, hidden, pendingTotal, showPending, toast };
   if (layout === "side") return sideView(ctx);
   return topView(ctx);

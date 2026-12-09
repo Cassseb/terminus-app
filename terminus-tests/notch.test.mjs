@@ -305,3 +305,30 @@ test('eventsBetween: a sessão que pode ter travado e o status do Claude que pio
   r = N.eventsBetween(r.memory, { sessions: [] }, 1_330_000);
   assert.deepEqual(r.events.map((e) => [e.kind, e.level]), [['status', 'ok']]);
 });
+
+test('o painel do notch: as sessões enxutas — quem pede você primeiro, depois quem trabalha; "Responder" desce o cartão', () => {
+  const m = mount();
+  const asking = session('pede', { state: 'waiting', pending: question('kp') });
+  m.give(snapWith([session('parada'), session('trabalha', { state: 'busy' }), asking]));
+  let el = m.draw();
+  // escondida no ×: o painel pode abrir
+  find(el, (n) => n.props.id === 'notch-card-x').on.on_click(null, m.cx);
+  el = m.draw();
+  m.timers.length = 0;
+  find(el, (n) => n.props.id === 'notch-body').on.on_hover(true, m.cx);
+  m.timers.find((x) => x.once).fn(m.cx);
+  el = m.draw();
+  const panel = find(el, (n) => n.props.id === 'notch-panel');
+  assert.ok(panel, 'abriu');
+  const ids = [];
+  (function walk(n) {
+    if (!n) return;
+    if (typeof n.props.id === 'string' && /^nsess-[^-]+$/.test(n.props.id)) ids.push(n.props.id);
+    for (const k of n.kids) walk(node(k));
+  })(panel);
+  assert.deepEqual(ids, ['nsess-pede', 'nsess-trabalha', 'nsess-parada']);
+  find(el, (n) => n.props.id === 'nsess-pede-answer').on.on_click(null, m.cx);
+  el = m.draw();
+  assert.equal(find(el, (n) => n.props.id === 'notch-panel'), null, 'o painel fecha');
+  assert.match(texts(el).join(' '), /Qual cor|Verde ou azul/, 'e o cartão desce');
+});
