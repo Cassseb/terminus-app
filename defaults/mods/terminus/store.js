@@ -7,7 +7,7 @@
 //
 // Cada cópia continua com o que usava antes: `start(cx, onSnapshot, onNotice)`.
 
-import { checking, props, home, appHome, readTextFile, notify, playSound, openOverlay } from 'herdr';
+import { checking, props, home, appHome, readTextFile, notify, playSound, openOverlay, shared } from 'herdr';
 import { createService, service, evaluationOf, surfaceOf, BEAT_MS } from './service.js';
 import { createStore } from './engine.js';
 import { createIo } from './io.js';
@@ -18,6 +18,7 @@ import { noticesBetween } from './notices.js';
 import { answerByNumber } from './shortcut.js';
 import { UNITS } from './units.js';
 import { T } from './texts.js';
+import { prefOf } from './look.js';
 import { parseScreen } from './lib/screen.js';
 import { answerPending, withHeldMark, withSkillReminder, SETTLE_MS } from './lib/answer.js';
 
@@ -152,10 +153,14 @@ function answerOp(svc) {
 
 /** "Terminou" e "espera você" das sessões fora do Terminus (notices.js), pelo aviso e o som do app. */
 function announce(list) {
+  // os ajustes da aba Ajustes (look.js): "Avisar quando uma sessão terminar" e "Tocar som no aviso"
+  const look = shared('terminus.look');
+  if (!prefOf(look, 'peek')) return;
+  const sound = prefOf(look, 'sound');
   for (const n of list) {
     try {
       notify(n.kind === 'asks' ? { title: T.notice.asks(n.name), body: n.text ?? undefined, level: 'warning' } : { title: T.notice.done(n.name), level: 'success' });
-      playSound(n.kind === 'asks' ? 'blocked' : 'done');
+      if (sound) playSound(n.kind === 'asks' ? 'blocked' : 'done');
     } catch (e) {
       log(`aviso: ${e?.message ?? e}`);
     }
