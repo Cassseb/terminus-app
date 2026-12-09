@@ -168,14 +168,29 @@ pub fn set_shown(h: Handle, shown: bool) {
     }
 }
 
-pub fn cursor_inside(h: Handle) -> Option<bool> {
+/// The pointer, from the window's top left, in points; None while it's hidden.
+pub fn cursor_in(h: Handle, _: &Screen) -> Option<(f32, f32)> {
     // SAFETY: the notch's NSPanel.
     let visible: Bool = unsafe { msg_send![ns_window(h), isVisible] };
     if !visible.as_bool() {
-        return Some(false);
+        return None;
     }
-    Some(frame(h).contains(mouse()))
+    let (f, m) = (frame(h), mouse());
+    Some(((m.x - f.origin.x) as f32, (f.origin.y + f.size.height - m.y) as f32))
 }
+
+/// macOS: a non-opaque panel already lets the click through where nothing is drawn.
+pub fn set_passthrough(_: Handle, _: bool) {}
+
+/// The panel's level already keeps it above the others.
+pub fn keep_on_top(_: Handle) {}
+
+/// The panel never takes the keyboard from another app: nothing to give back.
+pub fn foreground() -> Option<Handle> {
+    None
+}
+
+pub fn give_back(_: Handle, _: Handle) {}
 
 pub fn frame_rel(h: Handle, s: &Screen) -> Option<Rel> {
     let f = frame(h);

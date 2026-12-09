@@ -9,11 +9,11 @@ import { theme, window, props, nextCommand } from "herdr";
 import { surfaceOf } from "./service.js";
 import { managerSurface } from "./manager.js";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
-import { start } from "./store.js";
+import { start, connect } from "./store.js";
 import { T } from "./texts.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
-import { notchView, notchButton } from "./view/notch.js";
+import { notchSurface, notchButton } from "./view/notch.js";
 
 // Quanto tempo o aviso do rascunho fica à vista.
 const NOTICE_MS = 30_000;
@@ -22,6 +22,8 @@ export default class Terminus extends View {
   init(_props, cx) {
     // o gerenciador (uma janela) é outra tela; o painel e o notch seguem aqui
     if (surfaceOf(_props ?? props()) === "manager") return void (this.screen = managerSurface(cx, _props ?? props()));
+    // o notch (a janela por cima de todos os programas) é outra página, sobre o mesmo serviço
+    if (surfaceOf(_props ?? props()) === "notch") return void (this.screen = notchSurface(cx, _props ?? props(), { connect }));
     this.snap = null;
     this.notice = null;
     const engine = start(
@@ -47,14 +49,13 @@ export default class Terminus extends View {
     // Os tempos ("há 5 min", "reinicia em 2h") andam sozinhos: repinta de vez em quando.
     cx.timer.every(15000, (cx) => {
       if (this.notice && Date.now() - this.notice.at > NOTICE_MS) this.notice = null;
-      if (this.snap && (surfaceOf(props()) === "notch" || window()?.visible !== false)) cx.notify();
+      if (this.snap && window()?.visible !== false) cx.notify();
     });
   }
 
   render(cx) {
     if (this.screen) return this.screen.render(cx);
     const t = theme();
-    if (surfaceOf(props()) === "notch") return notchView(t, this.snap, Date.now(), this.actions, this.notice ? noticeText(this.notice, this.snap) : null);
     const bare = props()?.bare === true;
     const snap = this.snap;
     const now = Date.now();

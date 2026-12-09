@@ -12,9 +12,10 @@ use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HM
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, ReleaseCapture};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetCursorPos, GetMessageW, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsWindowVisible, MSG, PostMessageW, SC_MOVE, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_HOTKEY, WM_SYSCOMMAND,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
+    GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsWindow, IsWindowVisible,
+    LWA_ALPHA, MSG, PostMessageW, SC_MOVE, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_HOTKEY, WM_SYSCOMMAND, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_LAYERED,
+    WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE,
 };
 
 pub type Handle = isize;
@@ -140,12 +141,54 @@ pub fn set_shown(h: Handle, shown: bool) {
     }
 }
 
-pub fn cursor_inside(h: Handle) -> Option<bool> {
+/// The pointer, from the window's top left, in its logical pixels; None while it's hidden.
+pub fn cursor_in(h: Handle, s: &Screen) -> Option<(f32, f32)> {
     if unsafe { IsWindowVisible(hwnd(h)) } == 0 {
-        return Some(false);
+        return None;
     }
     let (p, r) = (cursor()?, window_rect(h)?);
-    Some(p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom)
+    Some((((p.x - r.left) as f64 / s.scale) as f32, ((p.y - r.top) as f64 / s.scale) as f32))
+}
+
+/// The click goes through the window to the program below (layered and
+/// transparent to the mouse, fully opaque): only while the pointer is on its
+/// transparent part. Without it, the window takes the mouse again.
+pub fn set_passthrough(h: Handle, on: bool) {
+    let w = hwnd(h);
+    unsafe {
+        let ex = GetWindowLongPtrW(w, GWL_EXSTYLE) as u32;
+        let next = if on { ex | WS_EX_LAYERED | WS_EX_TRANSPARENT } else { ex & !(WS_EX_LAYERED | WS_EX_TRANSPARENT) };
+        if next == ex {
+            return;
+        }
+        SetWindowLongPtrW(w, GWL_EXSTYLE, next as isize);
+        if on {
+            // a layered window without its attributes isn't drawn
+            SetLayeredWindowAttributes(w, 0, 255, LWA_ALPHA);
+        }
+    }
+}
+
+/// Above the other "topmost" windows again (one that came in later is above it).
+pub fn keep_on_top(h: Handle) {
+    unsafe {
+        SetWindowPos(hwnd(h), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+/// The window that has the keyboard now.
+pub fn foreground() -> Option<Handle> {
+    let w = unsafe { GetForegroundWindow() };
+    (!w.is_null()).then_some(w as Handle)
+}
+
+/// The keyboard back to `to`, if the notch (`h`) still has it.
+pub fn give_back(h: Handle, to: Handle) {
+    unsafe {
+        if GetForegroundWindow() == hwnd(h) && IsWindow(hwnd(to)) != 0 {
+            SetForegroundWindow(hwnd(to));
+        }
+    }
 }
 
 pub fn frame_rel(h: Handle, s: &Screen) -> Option<Rel> {

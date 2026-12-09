@@ -605,8 +605,9 @@ function footer(ctx) {
  * O cartão da pendência de uma sessão. `actions.answer(sessionId, answer)` devolve
  * Promise<{ ok?, error? }>. Sem `actions`, ou com `s.where.canAnswer === false` (a sessão roda
  * fora do Terminus), o cartão só mostra a pergunta, sem botões.
+ * `opts.bare`: sem a caixa em volta (o notch põe o cartão no corpo dele, com o cabeçalho e o paginador).
  */
-export function pendingCard(t, s, snap, actions) {
+export function pendingCard(t, s, snap, actions, opts = {}) {
   const p = s.pending;
   const st = stateFor(s, p);
   const elsewhere = s.where?.canAnswer === false;
@@ -640,7 +641,8 @@ export function pendingCard(t, s, snap, actions) {
     },
   };
   const leader = leaderNote(ctx, actions);
-  return v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border)
+  const box = opts.bare ? v_flex().id(`card-${s.id}-${opts.bare}`).gap(10) : v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border);
+  return box
     // apontar o mouse no cartão faz nascer as caixas de texto (não dá para nascerem no render)
     .on_hover((hovered, cx) => {
       if (!hovered) return;
