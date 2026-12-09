@@ -15,19 +15,20 @@ merged in. Each changed file is listed here; `git log` has the details.
 |---|---|
 | `src/brand.rs` | new: the app's names (command, home folder, control socket, macOS bundle), the core it runs (`terminus-core`, `tm`), the release server, and texts for people with our names; upstream's names in builds with the `upstream-names` feature, used only to run upstream's tests unchanged |
 | `src/brand_names.rs` | new: the one rule that puts a text for people in our names (Herdr, herdr-app, herdr-core and the `hc` command), shared by `src/brand.rs` and `build.rs` |
-| `build.rs`, `scripts/terminus_build.rs` (new) | the shipped mods (`defaults/mods`, `defaults/frame`) are embedded in our names and with our logo; two checked edits: no "Coming from herdr?" note in the welcome, and Settings says Terminus never sends usage data; the Windows program icon is ours |
+| `build.rs`, `scripts/terminus_build.rs` (new) | the shipped mods (`defaults/mods`, `defaults/frame`) are embedded in our names, with our logo, in English and in Portuguese (`<NAME>_PT`); checked edits: no "Coming from herdr?" note in the welcome, a language choice on the welcome and in Settings › Look, and Settings says Terminus never sends usage data; the Windows program icon is ours |
+| `i18n/` (new), `scripts/terminus-i18n-check.py`, `scripts/terminus-i18n-js-check.py` (new) | Portuguese (Brazil): the dictionary for the shipped mods and the app's own texts, and the tools that check it against the source and as JavaScript |
 | `assets/terminus/` | new: Terminus's own icons (`terminus.svg` is the source; `.ico` for Windows with a light edge, `.icns` for macOS, the setup and welcome pictures) |
 | `src/main.rs` | declares `brand`; help, `--skill`, version, window title and app id from `brand` |
-| `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names |
+| `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names; the shipped mods installed in the language people see |
 | `src/control.rs` | the control socket and its messages from `brand` |
 | `src/core_bin.rs`, `src/core_bin/cli_link.rs` | finds, installs and links `terminus-core`/`tm` with the names from `brand` |
 | `src/wsl.rs` | the WSL probe looks for `terminus-core`/`tm` |
 | `src/update.rs`, `src/hc.rs`, `src/window.rs` | release server, package and program names, and the core's version prefix from `brand`; update notices, notifications, machine messages and the default title in our names |
-| `src/commands.rs`, `src/macos.rs` | command descriptions and the macOS app menu in our names |
+| `src/commands.rs`, `src/macos.rs` | command descriptions and the macOS menus in our names and language |
 | `src/telemetry.rs`, `src/feedback.rs` | off: Terminus sends no usage data or feedback to Herdr's servers |
 | `src/setup.rs` | the setup window's title, app id, icon and texts in our names |
-| `Cargo.toml` | the `upstream-names` feature |
-| `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which the feature changed (no new dependency) |
+| `Cargo.toml` | the `upstream-names` feature; `serde_json` for build.rs (the dictionary); `Win32_Globalization` (the system's language on Windows) |
+| `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which our changes to it moved (no new third-party package) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |
 | `.github/workflows/terminus.yml` | new: our CI |

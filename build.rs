@@ -37,6 +37,7 @@ fn embed(base: &Path, folder: &str, name: &str, file: &str) {
     walk(&root, base, &root, &mut lines);
     let code = format!("pub const {name}: &[(&str, &[u8])] = &[\n{}\n];\n", lines.join("\n"));
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join(file), code).unwrap();
+    terminus_build::finish(name, file);
 }
 
 fn main() {

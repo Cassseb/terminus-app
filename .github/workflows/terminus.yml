@@ -115,6 +115,20 @@ jobs:
           echo "ls: $out"
           case "$out" in *"$tmp/.config/terminus/terminus.sock"*) ;; *) echo "ls looked elsewhere"; exit 1 ;; esac
           [ ! -e "$tmp/.config/herdr-app" ] || { echo "a herdr-app folder exists"; exit 1; }
+      # The shipped mods are rewritten at build time (names, edits, the pt-BR
+      # dictionary): every rewritten file must still be valid JavaScript.
+      - name: Shipped mods parse (English and Portuguese)
+        if: ${{ !cancelled() }}
+        run: |
+          out=$(ls -dt target/debug/build/herdr-app-*/out/terminus 2>/dev/null | head -1)
+          [ -n "$out" ] || { echo "no rewritten mods found"; exit 1; }
+          tmp=$(mktemp -d); n=0; bad=0
+          while IFS= read -r f; do
+            cp "$f" "$tmp/check.mjs"; n=$((n + 1))
+            node --check "$tmp/check.mjs" || { echo "broken: ${f#$out/}"; bad=$((bad + 1)); }
+          done < <(find "$out" -name '*.js')
+          echo "$n rewritten files checked, $bad broken"
+          [ "$bad" = 0 ] && [ "$n" -gt 0 ]
 
   build-windows:
     runs-on: windows-2022

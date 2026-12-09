@@ -1,28 +1,79 @@
 //! Terminus (included by build.rs): the shipped mods (defaults/mods,
-//! defaults/frame) say Terminus. Their .js files are embedded rewritten by the
-//! same rule as the app's texts (src/brand_names.rs), from OUT_DIR, and
-//! Herdr's pictures are swapped for ours (assets/terminus/); any other file,
-//! and every build with the `upstream-names` feature (src/brand.rs), embeds
-//! the file as it is. The Windows program icon is chosen here too.
+//! defaults/frame) in our names and in two languages. Each .js file is
+//! embedded rewritten from OUT_DIR: the checked edits below, then (Portuguese
+//! only) the dictionary in i18n/pt-BR/, then the names rule of the app's texts
+//! (src/brand_names.rs). Herdr's pictures are swapped for ours
+//! (assets/terminus/). `entry` gives the English line; the Portuguese ones are
+//! collected and written by `finish` as `<NAME>_PT` (src/mods.rs picks one by
+//! the language, src/brand.rs). Builds with the `upstream-names` feature embed
+//! every file as it is, in both. The Windows program icon is chosen here too.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 
-/// Changes beyond the names, each checked: an upstream merge that moves the
-/// text fails the build here instead of dropping the change silently.
+/// Replaced by the language a copy is built in ("en" or "pt-BR").
+const LANGUAGE_MARK: &str = "__TERMINUS_LANGUAGE__";
+
+/// The language choice the welcome and Settings › Look offer: settings.json's
+/// `language`, then a restart (the shipped screens are rebuilt in it).
+const LANGUAGE_CODE: &str = r#"
+// Terminus: the language these screens were built in, and the choices.
+const LANGUAGE_NOW = "__TERMINUS_LANGUAGE__";
+const LANGUAGES = [
+  ["pt-BR", "Português"],
+  ["en", "English"],
+];
+const PT = LANGUAGE_NOW === "pt-BR";
+"#;
+
+const APPEARANCES: &str = "const APPEARANCES = [\n  [null, \"System\"],\n  [\"light\", \"Light\"],\n  [\"dark\", \"Dark\"],\n];\n";
+/// APPEARANCES followed by the language choice (LANGUAGE_CODE, put in by `lines`).
+const APPEARANCES_AND_LANGUAGE: &str = "const APPEARANCES = [\n  [null, \"System\"],\n  [\"light\", \"Light\"],\n  [\"dark\", \"Dark\"],\n];\n__TERMINUS_LANGUAGE_CODE__";
+
+/// Changes beyond names and words, each checked: an upstream merge that moves
+/// the text fails the build here instead of dropping the change silently.
 const EDITS: &[(&str, &str, &str)] = &[
     // "Coming from herdr?": a note for people moving from Herdr 1.
     ("defaults/frame/welcome/main.js", "\n      .child(this.comingFromHerdr(t));", ";"),
+    // The language, first thing in the welcome, beside Appearance and Size.
+    ("defaults/frame/welcome/main.js", APPEARANCES, APPEARANCES_AND_LANGUAGE),
+    (
+        "defaults/frame/welcome/main.js",
+        "this.sizeControl(t)))",
+        "this.sizeControl(t)))\n      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child(PT ? \"Idioma\" : \"Language\")).child(this.segment(t, LANGUAGES, LANGUAGE_NOW, (v, cx) => this.setLanguage(v, cx))))",
+    ),
+    (
+        "defaults/frame/welcome/main.js",
+        "  setAppearance(value, cx) {\n",
+        "  // Terminus: settings.json's language, then a restart into it.\n  setLanguage(value, cx) {\n    if (value === LANGUAGE_NOW) return;\n    cx.spawn(async () => {\n      const file = `${appHome()}/settings.json`;\n      for (let i = 0; i < 3; i++) {\n        const raw = await readTextFile(file);\n        let p = {};\n        try {\n          p = raw ? JSON.parse(raw) : {};\n        } catch {\n          return;\n        }\n        p.language = value;\n        try {\n          await writeTextFile(file, JSON.stringify(p, null, 2) + \"\\n\", raw);\n          run(\"app.restart\");\n          return;\n        } catch {}\n      }\n    });\n  }\n\n  setAppearance(value, cx) {\n",
+    ),
+    // The same choice in Settings › Look.
+    ("defaults/frame/settings/main.js", APPEARANCES, APPEARANCES_AND_LANGUAGE),
+    (
+        "defaults/frame/settings/main.js",
+        "  appearancePicker(t) {\n",
+        "  // Terminus: settings.json's language, then a restart into it.\n  languagePicker(t) {\n    return this.segmented(t, \"st-lang\", LANGUAGES, LANGUAGE_NOW, (value, cx) => {\n      if (value === LANGUAGE_NOW) return;\n      cx.spawn(async (cx) => {\n        const failed = await this.save((p) => {\n          p.language = value;\n        });\n        if (failed) notify({ ...failed, level: \"error\" });\n        else run(\"app.restart\");\n        cx.notify();\n      });\n    });\n  }\n\n  appearancePicker(t) {\n",
+    ),
+    (
+        "defaults/frame/settings/main.js",
+        "        this.row(t, \"Appearance\", \"Light or dark, or as your system is now.\", this.appearancePicker(t)),\n",
+        "        this.row(t, PT ? \"Idioma\" : \"Language\", PT ? \"O idioma do Terminus. Trocar reinicia o app; os terminais continuam rodando.\" : \"Terminus's language. Changing it restarts the app; your terminals keep running.\", this.languagePicker(t)),\n        this.row(t, \"Appearance\", \"Light or dark, or as your system is now.\", this.appearancePicker(t)),\n",
+    ),
     // Telemetry is off for good (src/telemetry.rs): say so, not "off for now".
     (
         "defaults/frame/settings/main.js",
         "const why = s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;",
-        "const why = s?.off_because === \"Terminus\" ? \"Terminus never sends usage data.\" : s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;",
+        "const why = s?.off_because === \"Terminus\" ? (PT ? \"O Terminus nunca envia dados de uso.\" : \"Terminus never sends usage data.\") : s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;",
     ),
 ];
 
 /// Herdr's pictures that Terminus ships its own of (assets/terminus/), under
 /// the same name, so the mods that show them stay as they are.
 const PICTURES: &[(&str, &str)] = &[("defaults/frame/welcome/herdr.png", "assets/terminus/terminus-logo.png")];
+
+/// The Portuguese lines of the folder being embedded, for `finish`.
+static PT_LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn upstream() -> bool {
     std::env::var_os("CARGO_FEATURE_UPSTREAM_NAMES").is_some()
@@ -34,34 +85,102 @@ pub fn windows_icon() -> &'static str {
     if upstream() { "assets/icons/herdr-app.ico" } else { "assets/terminus/terminus.ico" }
 }
 
-/// The generated line that embeds `path` (relative to the package) as `rel`.
+/// i18n/pt-BR/*.json (src.json is the app's own, src/brand.rs): source file →
+/// (whole string, translation), longest first so an outer string goes before
+/// one nested in it.
+fn dictionary() -> &'static HashMap<String, Vec<(String, String)>> {
+    static DICTIONARY: OnceLock<HashMap<String, Vec<(String, String)>>> = OnceLock::new();
+    DICTIONARY.get_or_init(|| {
+        println!("cargo:rerun-if-changed=i18n/pt-BR");
+        let mut out: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        let Ok(dir) = std::fs::read_dir("i18n/pt-BR") else { return out };
+        let mut files: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        files.sort();
+        for file in files.into_iter().filter(|p| !p.ends_with("src.json")) {
+            println!("cargo:rerun-if-changed={}", file.display());
+            let text = std::fs::read_to_string(&file).unwrap();
+            let catalog: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for (source, entries) in catalog.as_object().into_iter().flatten() {
+                let list = out.entry(source.clone()).or_default();
+                for (key, value) in entries.as_object().into_iter().flatten() {
+                    if let (false, Some(value)) = (key.starts_with('_'), value.as_str()) {
+                        list.push((key.clone(), value.to_owned()));
+                    }
+                }
+            }
+        }
+        for list in out.values_mut() {
+            list.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        }
+        out
+    })
+}
+
+/// Every whole string of `text` that the dictionary has for `path`, translated.
+fn translate(path: &str, text: &str) -> String {
+    let mut text = text.to_owned();
+    for (key, value) in dictionary().get(path).into_iter().flatten() {
+        for q in ['"', '\'', '`'] {
+            text = text.replace(&format!("{q}{key}{q}"), &format!("{q}{value}{q}"));
+        }
+    }
+    text
+}
+
+fn line(rel: &str, dir: &str, path: &str) -> String {
+    format!("    ({rel:?}, include_bytes!(concat!(env!(\"{dir}\"), \"/{path}\"))),")
+}
+
+fn write_out(language: &str, path: &str, text: &str) -> String {
+    let rel = format!("terminus/{language}/{path}");
+    let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join(&rel);
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    std::fs::write(&out, text).unwrap();
+    rel
+}
+
+/// The generated English line that embeds `path` (relative to the package)
+/// as `rel`; the Portuguese one goes to `finish`.
 pub fn entry(rel: &str, path: &str, file: &Path) -> String {
-    let original = format!("    ({rel:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{path}\"))),");
+    let original = line(rel, "CARGO_MANIFEST_DIR", path);
+    let (en, pt) = lines(rel, path, file, original);
+    PT_LINES.lock().unwrap().push(pt);
+    en
+}
+
+fn lines(rel: &str, path: &str, file: &Path, original: String) -> (String, String) {
     if upstream() {
-        return original;
+        return (original.clone(), original);
     }
     if let Some((_, ours)) = PICTURES.iter().find(|(theirs, _)| *theirs == path) {
         println!("cargo:rerun-if-changed={ours}");
-        return format!("    ({rel:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{ours}\"))),");
+        let ours = line(rel, "CARGO_MANIFEST_DIR", ours);
+        return (ours.clone(), ours);
     }
     if !path.ends_with(".js") {
-        return original;
+        return (original.clone(), original);
     }
     // A Windows checkout may have CRLF; the edits are written with LF.
     let theirs = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
-    let mut text = theirs.clone();
-    for (edited, from, to) in EDITS {
-        if *edited == path {
-            assert!(text.contains(from), "terminus_build: {path} no longer has {from:?}; update scripts/terminus_build.rs");
-            text = text.replace(from, to);
+    let mut edited = theirs.clone();
+    for (target, from, to) in EDITS {
+        if *target == path {
+            assert!(edited.contains(from), "terminus_build: {path} no longer has {from:?}; update scripts/terminus_build.rs");
+            edited = edited.replacen(from, &to.replace("__TERMINUS_LANGUAGE_CODE__", LANGUAGE_CODE), 1);
         }
     }
-    let ours = crate::brand_names::rename(&text);
-    if ours == theirs {
-        return original;
-    }
-    let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join("terminus").join(path);
-    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
-    std::fs::write(&out, ours).unwrap();
-    format!("    ({rel:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/terminus/{path}\"))),")
+    let en = crate::brand_names::rename(&edited.replace(LANGUAGE_MARK, "en"));
+    let pt = crate::brand_names::rename(&translate(path, &edited.replace(LANGUAGE_MARK, "pt-BR")));
+    let en_line = if en == theirs { original } else { line(rel, "OUT_DIR", &write_out("en", path, &en)) };
+    let pt_line = if pt == en { en_line.clone() } else { line(rel, "OUT_DIR", &write_out("pt-BR", path, &pt)) };
+    (en_line, pt_line)
+}
+
+/// Writes `<name>_PT` (the Portuguese copy of the folder just embedded) next
+/// to `file`, as `<file>_pt.rs`.
+pub fn finish(name: &str, file: &str) {
+    let lines = std::mem::take(&mut *PT_LINES.lock().unwrap());
+    let code = format!("pub const {name}_PT: &[(&str, &[u8])] = &[\n{}\n];\n", lines.join("\n"));
+    let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join(file.replace(".rs", "_pt.rs"));
+    std::fs::write(out, code).unwrap();
 }

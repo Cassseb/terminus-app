@@ -35,7 +35,7 @@ pub fn refresh_menus(cx: &mut App) {
 /// It is the same action as the key's, so the item shows the person's key.
 fn command(title: &str, command: &str) -> MenuItem {
     MenuItem::Action {
-        name: title.to_owned().into(),
+        name: crate::brand::text(title).into_owned().into(),
         action: action(command).unwrap_or_else(|| Box::new(ShellAction::new(command.to_owned()))),
         os_action: None,
         checked: false,
@@ -77,13 +77,13 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            command(&format!("Hide {}", crate::brand::NAME), "app.hide"),
+            command("Hide Herdr", "app.hide"),
             command("Hide Others", "app.hide_others"),
             command("Show All", "app.show_all"),
             MenuItem::separator(),
-            command(&format!("Quit {}", crate::brand::NAME), "app.quit"),
+            command("Quit Herdr", "app.quit"),
         ]),
-        Menu::new("File").items([
+        Menu::new(crate::brand::text("File").into_owned()).items([
             command("New Tab", "tab.new"),
             command("New Space", "space.new"),
             MenuItem::separator(),
@@ -97,14 +97,14 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
             command("Close Tab", "tab.close"),
             command("Close Space", "space.close"),
         ]),
-        Menu::new("Edit").items([
+        Menu::new(crate::brand::text("Edit").into_owned()).items([
             MenuItem::os_action("Copy", ShellAction::new("terminal.copy"), OsAction::Copy),
             MenuItem::os_action("Paste", ShellAction::new("terminal.paste"), OsAction::Paste),
             MenuItem::separator(),
             command("Find…", "terminal.search"),
         ]),
-        Menu::new("View").items([
-            MenuItem::submenu(Menu::new("Layout").items(layout_items)),
+        Menu::new(crate::brand::text("View").into_owned()).items([
+            MenuItem::submenu(Menu::new(crate::brand::text("Layout").into_owned()).items(layout_items)),
             command("Toggle Sidebar", "layout.toggle:sidebar"),
             command("Zoom Pane", "pane.zoom"),
             MenuItem::separator(),
@@ -114,7 +114,7 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
             MenuItem::separator(),
             command("Command Palette…", "app.palette"),
         ]),
-        Menu::new("Window").items([
+        Menu::new(crate::brand::text("Window").into_owned()).items([
             command("Minimize", "window.minimize"),
             command("Zoom", "window.maximize"),
             MenuItem::separator(),
@@ -126,9 +126,9 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
             command("Next Agent", "agent.next"),
             command("Previous Agent", "agent.prev"),
         ]),
-        Menu::new("Help").items([
+        Menu::new(crate::brand::text("Help").into_owned()).items([
             command("Keyboard Shortcuts", "app.help"),
-            command(&format!("Welcome to {}", crate::brand::NAME), "app.welcome"),
+            command("Welcome to Herdr", "app.welcome"),
             MenuItem::separator(),
             command("Send Feedback…", "app.feedback"),
         ]),

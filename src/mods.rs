@@ -16,6 +16,9 @@ use std::time::{Duration, SystemTime};
 
 include!(concat!(env!("OUT_DIR"), "/default_mods.rs"));
 include!(concat!(env!("OUT_DIR"), "/frame_mods.rs"));
+// Terminus: the same in Portuguese (scripts/terminus_build.rs).
+include!(concat!(env!("OUT_DIR"), "/default_mods_pt.rs"));
+include!(concat!(env!("OUT_DIR"), "/frame_mods_pt.rs"));
 
 #[cfg(test)]
 mod render_tests;
@@ -109,12 +112,12 @@ pub fn write_workspace() -> std::io::Result<()> {
     let types = herdr_shell::type_declarations(&herdr_shell::FrozenComponentRegistry::default());
     write_if_changed(&dir.join("gpui-kit.d.ts"), &types)?;
     let _ = std::fs::remove_dir_all(frame_dir());
-    for (path, bytes) in FRAME_MODS {
+    for (path, bytes) in crate::brand::in_language(FRAME_MODS, FRAME_MODS_PT) {
         let file = frame_dir().join(path);
         std::fs::create_dir_all(file.parent().unwrap())?;
         std::fs::write(&file, bytes)?;
     }
-    sync_defaults(&mods_dir(), &dir.join("installed.json"), DEFAULT_MODS)
+    sync_defaults(&mods_dir(), &dir.join("installed.json"), crate::brand::in_language(DEFAULT_MODS, DEFAULT_MODS_PT))
 }
 
 // Seed a shipped replacement before any view can open its store. A store the

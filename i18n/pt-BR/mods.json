@@ -1,0 +1,458 @@
+{
+  "defaults/mods/agents/main.js": {
+    "Priority": "Prioridade",
+    "Grouped by space": "Agrupados por espaço",
+    "Needs you": "Precisa de você",
+    "Done": "Terminou",
+    "Working": "Trabalhando",
+    "Idle": "Parado",
+    "Sort agents": "Ordenar agentes",
+    "Sort agents: ${sort.label}": "Ordenar agentes: ${sort.label}",
+    "Unpin": "Desafixar",
+    "Pin to the top": "Fixar no topo",
+    "Pinned": "Fixados",
+    "Agents": "Agentes",
+    "No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.": "Nenhum status de agente ainda. Os agentes aparecem aqui quando informam o status. Versões antigas e agentes dentro do tmux podem não informar.",
+    "_pulados": {
+      "[web] login": "comentário",
+      "s done is its own row": "comentário",
+      "s icon from the app": "comentário",
+      "s never done: it reports to its parent, and the parent": "comentário",
+      "space \\u00b7 detail": "comentário",
+      "✦  Working": "comentário",
+      "❤️ deploy": "comentário",
+      "⠋ - Thinking": "comentário",
+      "🔴 login": "comentário"
+    }
+  },
+  "defaults/mods/changes/main.js": {
+    "Commit message": "Mensagem do commit",
+    "Not a git repository": "Não é um repositório git",
+    "Cannot preview this diff (too large or unreadable)": "Não foi possível mostrar este diff (grande demais ou ilegível)",
+    "Cannot preview this file (binary, too large, or unreadable)": "Não foi possível mostrar este arquivo (binário, grande demais ou ilegível)",
+    "Binary file · no text diff": "Arquivo binário · sem diff de texto",
+    "Binary file changed": "Arquivo binário alterado",
+    "No text diff available": "Nenhum diff de texto disponível",
+    "… (line truncated)": "… (linha cortada)",
+    "Cannot preview this diff (too large or unreadable): ${e}": "Não foi possível mostrar este diff (grande demais ou ilegível): ${e}",
+    "Commit failed: ${e}": "Falha no commit: ${e}",
+    "Changes": "Alterações",
+    "${this.files.length} files": "${this.files.length} arquivos",
+    "Loading changes…": "Carregando alterações…",
+    "No uncommitted changes": "Nenhuma alteração pendente de commit",
+    "No folder": "Nenhuma pasta",
+    "Showing the first 1,000 changed files": "Mostrando os primeiros 1.000 arquivos alterados",
+    "Select a file to view its changes": "Selecione um arquivo para ver as alterações",
+    "Committing…": "Fazendo commit…",
+    "Commit": "Commit",
+    "_pulados": {
+      "JetBrains Mono": "nome de fonte"
+    }
+  },
+  "defaults/mods/confirm/main.js": {
+    "Are you sure?": "Tem certeza?",
+    "Cancel": "Cancelar",
+    "Confirm": "Confirmar",
+    "_pulados": {
+      "Close space?": "comentário",
+      "Esc": "nome de tecla"
+    }
+  },
+  "defaults/mods/files/main.js": {
+    "Cannot list this folder": "Não foi possível listar esta pasta",
+    "This file is no longer available": "Este arquivo não está mais disponível",
+    "Binary file · no text preview": "Arquivo binário · sem prévia de texto",
+    "\\n… (file truncated)": "\\n… (arquivo cortado)",
+    "Cannot preview this file (binary, too large, or unreadable)": "Não foi possível mostrar este arquivo (binário, grande demais ou ilegível)",
+    "Files": "Arquivos",
+    "Loading files…": "Carregando arquivos…",
+    "No files": "Nenhum arquivo",
+    "No folder": "Nenhuma pasta",
+    "File list limited to 500 entries per folder and 5,000 total": "Lista de arquivos limitada a 500 itens por pasta e 5.000 no total",
+    "Loading file…": "Carregando arquivo…",
+    "_pulados": {
+      "\" + path.replace(/[": "código (comando, script, regex ou fragmento)",
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) | ConvertTo-Json -Compress } '": "código (comando, script, regex ou fragmento)",
+      "cannot start sh: program not found": "código (comando, script, regex ou fragmento)",
+      "n=0; for p in \"$1\"/* \"$1\"/.[!.]* \"$1\"/..?*; do [ -e \"$p\" ] || [ -L \"$p\" ] || continue; name=${p##*/}; [ \"$name\" = .git ] && continue; if [ -d \"$p\" ]; then kind=d; else kind=f; fi; printf \"%s\\\\0%s\\\\0\" \"$kind\" \"$name\"; n=$((n+1)); [ \"$n\" -gt 500 ] && break; done; test -d \"$1\"": "código (comando, script, regex ou fragmento)",
+      "re doubled like ": "comentário"
+    }
+  },
+  "defaults/mods/help/main.js": {
+    "spaces": "espaços",
+    "tabs": "abas",
+    "panes": "painéis",
+    "agents": "agentes",
+    "window": "janela",
+    "type ": "digitar ",
+    "Type to filter…": "Digite para filtrar…",
+    "Keybinds": "Atalhos",
+    "_pulados": {
+      "Alt": "nome de tecla",
+      "Ctrl": "nome de tecla",
+      "Esc": "nome de tecla",
+      "Fn": "nome de tecla",
+      "Page Down": "nome de tecla",
+      "Page Up": "nome de tecla",
+      "Super": "nome de tecla"
+    }
+  },
+  "defaults/mods/machine-add/main.js": {
+    "it didn't answer": "não respondeu",
+    "it didn't work": "não funcionou",
+    "Couldn't add ${target} here: it needs you to answer something (a password, a new host key, or installing herdr-core there). Run \\`hc machine add ${quoted}\\` in a terminal. \\`hc machine --help\\` shows the options.": "Não foi possível adicionar ${target} aqui: é preciso que você responda algo (uma senha, uma nova chave de host ou a instalação do herdr-core lá). Execute \\`hc machine add ${quoted}\\` em um terminal. \\`hc machine --help\\` mostra as opções.",
+    "Agents on ${m.name} stop when you disconnect": "Os agentes em ${m.name} param quando você desconecta",
+    "The server ends your programs when your last login closes, for example when your laptop sleeps.": "O servidor encerra seus programas quando sua última sessão termina, por exemplo quando o notebook entra em repouso.",
+    "Run this on ${m.name} once:": "Execute isto em ${m.name} uma vez:",
+    "Copied": "Copiado",
+    "Copy": "Copiar",
+    "${mac.name} is a Mac: allow its folders once": "${mac.name} é um Mac: libere as pastas dele uma vez",
+    "macOS asks on the Mac's own screen before an agent reads Desktop, Documents or Downloads, and waits until someone answers. Give herdr-core Full Disk Access there and it never asks again: in the list, press + and pick this file:": "O macOS pergunta na tela do próprio Mac antes de um agente ler Mesa, Documentos ou Downloads, e espera até alguém responder. Dê ao herdr-core o Acesso Total ao Disco lá e ele nunca mais pergunta: na lista, pressione + e escolha este arquivo:",
+    "Open the setting on ${mac.name}": "Abrir o ajuste em ${mac.name}",
+    "It's open on the Mac's screen.": "Está aberto na tela do Mac.",
+    "Added": "Adicionada",
+    "Connecting": "Conectando",
+    "Add": "Adicionar",
+    "Add a machine": "Adicionar uma máquina",
+    "A VPS, a Mac mini, a box at home: Herdr reaches it over ssh, and agents there keep running while your laptop sleeps.": "Um VPS, um Mac mini, uma máquina em casa: o Herdr chega nela por ssh, e os agentes de lá continuam rodando enquanto seu notebook dorme.",
+    "From your ssh config": "Do seu config do ssh",
+    "Your ssh config lists no hosts": "Seu config do ssh não lista nenhum host",
+    "Reading ~/.ssh/config…": "Lendo ~/.ssh/config…",
+    "also ${h.aliases.join(\", \")}": "também ${h.aliases.join(\", \")}",
+    "Or type how ssh reaches it": "Ou digite como o ssh chega até ela",
+    "_pulados": {
+      "\" + target.replace(/": "código (comando, script, regex ou fragmento)",
+      "Darwin": "saída de uname, comparada",
+      "Esc": "nome de tecla",
+      "IFS=; for p in \"$@\"; do for f in $p; do [ -f \"$f\" ] && printf \"%s\\\\n\" \"$f\"; done; done": "código (comando, script, regex ou fragmento)",
+      "hc machine add": "comando de terminal para copiar",
+      "hc machine add ${shellArg(target)}": "comando de terminal para copiar",
+      "mod.open machine-add": "comentário",
+      "s open on the Mac": "código (comando, script, regex ou fragmento)",
+      "sudo loginctl enable-linger -- ${shellArg(m.logout_linger_user ?? \"<user>\")}": "código (comando, script, regex ou fragmento)",
+      "uname; command -v herdr-core || echo \"$HOME/.local/bin/herdr-core\"": "código (comando, script, regex ou fragmento)"
+    }
+  },
+  "defaults/mods/menu/main.js": {
+    "Rename": "Renomear",
+    "Split right": "Dividir à direita",
+    "Split down": "Dividir para baixo",
+    "Use Herdr right-click menu": "Usar o menu de clique direito do Herdr",
+    "Send right-clicks to pane": "Enviar cliques direitos ao painel",
+    "Send back to ${parent.name || parent.address}": "Devolver para ${parent.name || parent.address}",
+    "Close pane": "Fechar painel",
+    "New tab": "Nova aba",
+    "Close": "Fechar",
+    "New worktree": "Novo worktree",
+    "Open worktree": "Abrir worktree",
+    "Remove worktree": "Remover worktree",
+    "New space": "Novo espaço",
+    "Keybinds": "Atalhos",
+    "Theme: graphite": "Tema: graphite",
+    "Theme: ink": "Tema: ink",
+    "Theme: moss": "Tema: moss",
+    "Theme: atom one dark": "Tema: atom one dark",
+    "_pulados": {
+      "Alt": "nome de tecla",
+      "Ctrl": "nome de tecla",
+      "Esc": "nome de tecla",
+      "Fn": "nome de tecla",
+      "Page Down": "nome de tecla",
+      "Page Up": "nome de tecla",
+      "Super": "nome de tecla",
+      "Zoom": "igual em português / nome do programa",
+      "s checkout: \"main\" (a repo": "comentário"
+    }
+  },
+  "defaults/mods/new-menu/main.js": {
+    "Start an agent": "Iniciar um agente",
+    "not installed": "não instalado",
+    "Could not check installed agents": "Não foi possível verificar os agentes instalados",
+    "Checking installed agents…": "Verificando os agentes instalados…",
+    "New space": "Novo espaço",
+    "New worktree…": "Novo worktree…",
+    "Open worktree\\u2026": "Abrir worktree…",
+    "_pulados": {
+      "Alt": "nome de tecla",
+      "Ctrl": "nome de tecla",
+      "Esc": "nome de tecla",
+      "Fn": "nome de tecla",
+      "Page Down": "nome de tecla",
+      "Page Up": "nome de tecla",
+      "Super": "nome de tecla",
+      "Terminal": "igual em português / nome do programa"
+    }
+  },
+  "defaults/mods/pane/main.js": {
+    "Needs you": "Precisa de você",
+    "_pulados": {
+      "s icon (the app": "comentário",
+      "s title, the folder, and the agent": "comentário"
+    }
+  },
+  "defaults/mods/peek/main.js": {
+    "needs you": "precisa de você",
+    "finished": "terminou",
+    "from ${parent.name || parent.address}": "de ${parent.name || parent.address}",
+    "↗ go to": "↗ ir para",
+    "↗ keep": "↗ manter",
+    "_pulados": {
+      "working": "valor também comparado (st === \"working\")",
+      "idle": "valor também comparado (st === \"idle\")",
+      "s machine (terminal.keep refuses another one": "comentário"
+    }
+  },
+  "defaults/mods/picker/main.js": {
+    "Go to a tab, space or agent…": "Ir para uma aba, espaço ou agente…",
+    "earlier: ${r.count} quiet space${r.count > 1 ? \"s\" : \"\"} ${this.showEarlier ? \"▴\" : \"▾\"}": "antes: ${r.count} espaço${r.count > 1 ? \"s\" : \"\"} (sem atividade) ${this.showEarlier ? \"▴\" : \"▾\"}",
+    "new tab": "nova aba",
+    "new space on ${r.machine}": "novo espaço em ${r.machine}",
+    "new space": "novo espaço",
+    "agent": "agente",
+    "needs you": "precisa de você",
+    "finished": "terminou",
+    "Go to…": "Ir para…",
+    "_pulados": {
+      "Esc": "nome de tecla"
+    }
+  },
+  "defaults/mods/prompt/main.js": {
+    "Name": "Nome",
+    "Cancel": "Cancelar",
+    "Save": "Salvar",
+    "_pulados": {
+      "Esc": "nome de tecla"
+    }
+  },
+  "defaults/mods/sheet-pane/main.js": {
+    "Show all panes": "Mostrar todos os painéis",
+    "Zoomed · ${all.filter(o => o.tab === p.tab).length} panes": "Zoom · ${all.filter(o => o.tab === p.tab).length} painéis",
+    "Needs you": "Precisa de você",
+    "_pulados": {
+      "s address (\"t16\"): that isn": "comentário"
+    }
+  },
+  "defaults/mods/sheet-side/agents.js": {
+    "Needs you": "Precisa de você",
+    "Done": "Terminou",
+    "Working": "Trabalhando",
+    "Idle": "Parado",
+    "Show helpers": "Mostrar ajudantes",
+    "Hide helpers": "Ocultar ajudantes",
+    "Unpin": "Desafixar",
+    "Pin to the top": "Fixar no topo",
+    "Pinned": "Fixados"
+  },
+  "defaults/mods/sheet-side/main.js": {
+    "Search or run": "Buscar ou executar",
+    "Expand sidebar": "Expandir barra lateral",
+    "Hide sidebar": "Ocultar barra lateral",
+    "Fold sidebar": "Recolher barra lateral",
+    "Agents": "Agentes",
+    "${needs} ${needs === 1 ? \"needs\" : \"need\"} you": "${needs} ${needs === 1 ? \"needs\" : \"need\"} de você",
+    "needs": "precisa",
+    "need": "precisam",
+    "This computer": "Este computador",
+    "Settings": "Ajustes",
+    "Spaces": "Espaços",
+    "New space": "Novo espaço",
+    "Sort agents: ${grouped ? \"Grouped by space\" : \"Priority\"}": "Ordenar agentes: ${grouped ? \"Grouped by space\" : \"Priority\"}",
+    "Grouped by space": "Agrupados por espaço",
+    "Priority": "Prioridade",
+    "Older versions and agents inside tmux may not report it.": "Versões antigas e agentes dentro do tmux podem não informar.",
+    "Agents show up here once they report their status.": "Os agentes aparecem aqui quando informam o status.",
+    "_pulados": {
+      "Agents 12": "comentário",
+      "Needs you": "comentário",
+      "s middle meets the tab labels": "comentário"
+    }
+  },
+  "defaults/mods/sheet-side/menus.js": {
+    "This computer": "Este computador",
+    "Add machine": "Adicionar máquina",
+    "Manage machines": "Gerenciar máquinas",
+    "Rename": "Renomear",
+    "New worktree": "Novo worktree",
+    "Open worktree": "Abrir worktree",
+    "Remove worktree": "Remover worktree",
+    "Close": "Fechar",
+    "_pulados": {
+      "Color": "também é comparado (item.label === \"Color\"); traduzir exige trocar as duas ocorrências juntas",
+      "Alt": "nome de tecla",
+      "Ctrl": "nome de tecla",
+      "Esc": "nome de tecla",
+      "Fn": "nome de tecla",
+      "Page Down": "nome de tecla",
+      "Page Up": "nome de tecla",
+      "Super": "nome de tecla"
+    }
+  },
+  "defaults/mods/sheet-side/spaces.js": {
+    "Cyan": "Ciano",
+    "Yellow": "Amarelo",
+    "Blue": "Azul",
+    "Magenta": "Magenta",
+    "Green": "Verde",
+    "Red": "Vermelho",
+    "Couldn't connect.": "Não foi possível conectar.",
+    "(detached)": "(desanexado)",
+    "Loading…": "Carregando…",
+    "${m} needs a login: run ${login}. Click for Copy.": "${m} precisa de login: execute ${login}. Clique para copiar.",
+    "asleep": "inativa",
+    "Agents stop when you disconnect. Click for the fix.": "Os agentes param quando você desconecta. Clique para ver a solução.",
+    "This computer": "Este computador",
+    "rebuilt ·": "reconstruída ·",
+    "This machine was rebuilt or replaced. Click to connect to the new one.": "Esta máquina foi reconstruída ou substituída. Clique para conectar à nova.",
+    "Connecting…": "Conectando…",
+    "Connect": "Conectar",
+    "New space on ${m ?? \"this computer\"}": "Novo espaço em ${m ?? \"this computer\"}",
+    "this computer": "este computador",
+    "New space there": "Novo espaço lá",
+    "needs a login: run": "precisa de login: execute",
+    "Copied": "Copiado",
+    "Copy": "Copiar",
+    "_pulados": {
+      "connected": "comparado com machine.state",
+      "\\)$/.test(machine.why ?? ": "código (comando, script, regex ou fragmento)",
+      "hc machine login ${m}": "comando de terminal para copiar",
+      "herdr \\u00b7 spike \\u21912 \\u21931": "comentário",
+      "s name from its git folder: the folder holding .git, a bare repo": "comentário",
+      "s own .git folder names it; a worktree": "comentário",
+      "s place among the list": "comentário"
+    }
+  },
+  "defaults/mods/sheet-tabs/main.js": {
+    "Close tab": "Fechar aba",
+    "${hidden.length} more tabs": "mais ${hidden.length} abas",
+    "${hidden.length} more": "mais ${hidden.length}",
+    "New tab": "Nova aba",
+    "Files": "Arquivos",
+    "Changes": "Alterações",
+    "Minimize": "Minimizar",
+    "Restore": "Restaurar",
+    "Maximize": "Maximizar",
+    "Close window": "Fechar janela",
+    "Show sidebar": "Mostrar barra lateral",
+    "_pulados": {
+      "Terminal": "igual em português / nome do programa"
+    }
+  },
+  "defaults/mods/spaces/main.js": {
+    "Couldn't connect.": "Não foi possível conectar.",
+    "(detached)": "(desanexado)",
+    "Loading…": "Carregando…",
+    "${m} needs a login: run ${login}. Click for Copy.": "${m} precisa de login: execute ${login}. Clique para copiar.",
+    "asleep": "inativa",
+    "Agents stop when you disconnect. Click for the fix.": "Os agentes param quando você desconecta. Clique para ver a solução.",
+    "This computer": "Este computador",
+    "rebuilt ·": "reconstruída ·",
+    "This machine was rebuilt or replaced. Click to connect to the new one.": "Esta máquina foi reconstruída ou substituída. Clique para conectar à nova.",
+    "Connecting…": "Conectando…",
+    "Connect": "Conectar",
+    "New space on ${m ?? \"this computer\"}": "Novo espaço em ${m ?? \"this computer\"}",
+    "this computer": "este computador",
+    "New space there": "Novo espaço lá",
+    "needs a login: run": "precisa de login: execute",
+    "Copied": "Copiado",
+    "Copy": "Copiar",
+    "Spaces": "Espaços",
+    "_pulados": {
+      "connected": "comparado com machine.state",
+      "\\)$/.test(machine.why ?? ": "código (comando, script, regex ou fragmento)",
+      "hc machine login ${m}": "comando de terminal para copiar",
+      "herdr \\u00b7 spike \\u21912 \\u21931": "comentário",
+      "s name from its git folder: the folder holding .git, a bare repo": "comentário",
+      "s own .git folder names it; a worktree": "comentário",
+      "s place among the list": "comentário"
+    }
+  },
+  "defaults/mods/tabs/main.js": {
+    "Files": "Arquivos",
+    "Changes": "Alterações",
+    "_pulados": {
+      "Terminal": "igual em português / nome do programa"
+    }
+  },
+  "defaults/mods/toast/main.js": {
+    "${login[1]} needs a login: run": "${login[1]} precisa de login: execute",
+    "Copied": "Copiado",
+    "Copy": "Copiar",
+    "_pulados": {
+      "hc machine login ${login[1]}": "comando de terminal para copiar"
+    }
+  },
+  "defaults/mods/workspace-chrome/main.js": {
+    "Settings": "Ajustes",
+    "Add machine": "Adicionar máquina",
+    "_pulados": {
+      "Herdr": "nome da marca; a compilação troca"
+    }
+  },
+  "defaults/mods/workspace-status/main.js": {
+    "This computer": "Este computador",
+    "${key}  commands": "${key}  comandos",
+    "commands": "comandos",
+    "agent": "agente",
+    "agents": "agentes",
+    "· ${needs} ${needs === 1 ? \"needs\" : \"need\"} you": "· ${needs} ${needs === 1 ? \"needs\" : \"need\"} de você",
+    "needs": "precisa",
+    "need": "precisam",
+    "_pulados": {
+      "Alt": "nome de tecla",
+      "Ctrl": "nome de tecla",
+      "Esc": "nome de tecla",
+      "Fn": "nome de tecla",
+      "Page Down": "nome de tecla",
+      "Page Up": "nome de tecla",
+      "Super": "nome de tecla"
+    }
+  },
+  "defaults/mods/worktree/main.js": {
+    "worktrees.directory must be a non-empty path.": "worktrees.directory deve ser um caminho não vazio.",
+    "worktrees.directory must be an absolute path or start with ~/.": "worktrees.directory deve ser um caminho absoluto ou começar com ~/.",
+    "git worktree list failed.": "git worktree list falhou.",
+    "git rev-parse failed.": "git rev-parse falhou.",
+    "Couldn't check submodule ${m.name}.": "Não foi possível verificar o submódulo ${m.name}.",
+    "git rev-parse --show-toplevel failed.": "git rev-parse --show-toplevel falhou.",
+    "git rev-parse --git-common-dir failed.": "git rev-parse --git-common-dir falhou.",
+    "filter worktrees": "filtrar worktrees",
+    "branch name": "nome da branch",
+    "Could not find the remote home folder.": "Não foi possível encontrar a pasta pessoal remota.",
+    "Type a branch name.": "Digite um nome de branch.",
+    "git worktree add failed.": "git worktree add falhou.",
+    "git status failed.": "git status falhou.",
+    "It changed since this opened. Enter again removes it anyway.": "Mudou desde que isto foi aberto. Enter de novo remove mesmo assim.",
+    "This worktree is locked.": "Este worktree está bloqueado.",
+    "This worktree is locked: ${lock.slice(7)}": "Este worktree está bloqueado: ${lock.slice(7)}",
+    "The space's terminals haven't stopped yet. Press Enter to check again.": "Os terminais do espaço ainda não pararam. Pressione Enter para verificar de novo.",
+    "git worktree remove failed.": "git worktree remove falhou.",
+    "detached": "desanexado",
+    "main checkout": "checkout principal",
+    "${all.length} checkouts": "${all.length} worktrees",
+    "${rows.length}/${all.length} checkouts": "${rows.length}/${all.length} worktrees",
+    "Open worktree${r ? ": "Abrir worktree${r ? ",
+    " of ${r.name}": " de ${r.name}",
+    "${this.folder ? tilde(this.folder, this.userHome ?? \"\") : \"This folder\"} is not in a git repository.": "${this.folder ? tilde(this.folder, this.userHome ?? \"\") : \"This folder\"} não está em um repositório git.",
+    "${this.folder ? tilde(this.folder, this.userHome) : \"This folder\"} is not in a git repository.": "${this.folder ? tilde(this.folder, this.userHome) : \"This folder\"} não está em um repositório git.",
+    "This folder": "Esta pasta",
+    "No matching worktrees.": "Nenhum worktree encontrado.",
+    "\\u2191\\u2193 choose \\u00b7 \\u21b5 open \\u00b7 esc close": "\\u2191\\u2193 escolher \\u00b7 \\u21b5 abrir \\u00b7 esc fechar",
+    "Remove worktree ${s?.name ?? \"\"}?": "Remover o worktree ${s?.name ?? \"\"}?",
+    "New worktree${r ? ": "Novo worktree${r ? ",
+    "This is the repository's main checkout, not a worktree.": "Este é o checkout principal do repositório, não um worktree.",
+    "Closes the space and deletes ${tilde(r.top, this.userHome)}. The branch stays.": "Fecha o espaço e apaga ${tilde(r.top, this.userHome)}. A branch permanece.",
+    "A new space on a checkout in ${tilde(this.root, this.userHome)}/${r.name}/. A branch that exists is checked out; a new one starts from here.": "Um novo espaço em um checkout em ${tilde(this.root, this.userHome)}/${r.name}/. Uma branch que já existe é usada; uma nova parte daqui.",
+    "It has uncommitted changes: they will be lost.": "Há alterações sem commit: elas serão perdidas.",
+    "Submodule ${this.unpushed.join(\", \")} has commits that aren't pushed anywhere: they will be lost.": "O submódulo ${this.unpushed.join(\", \")} tem commits que não foram enviados a lugar nenhum: eles serão perdidos.",
+    "working…": "trabalhando…",
+    "esc close": "esc fechar",
+    "↵ remove · esc cancel": "↵ remover · esc cancelar",
+    "↵ create · esc cancel": "↵ criar · esc cancelar",
+    "_pulados": {
+      "open": "comparado com props().action (\"open\"): também é o rótulo \"open\" na tela",
+      "git worktree list": "código (comando, script, regex ou fragmento)",
+      "printf %s \"$HOME\"": "código (comando, script, regex ou fragmento)",
+      "s terminals haven": "código (comando, script, regex ou fragmento)"
+    }
+  }
+}

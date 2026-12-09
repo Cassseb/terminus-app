@@ -257,7 +257,7 @@ fn button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div>
         .font_weight(FontWeight::SEMIBOLD)
         .when(primary, |d| d.bg(c("accent")).text_color(c("accent_foreground")).hover(|s| s.opacity(0.9)))
         .when(!primary, |d| d.border_1().border_color(c("border")).text_color(c("foreground")).hover(|s| s.bg(c("raised"))))
-        .child(label)
+        .child(crate::brand::text(label).into_owned())
 }
 
 impl Render for Setup {
