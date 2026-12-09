@@ -148,7 +148,11 @@ function answerOp(svc) {
   }
 
   // a fila única: a resposta espera a digitação do executor (e a dele espera esta), nunca se intercalam
-  return ({ sessionId, answer } = {}, ctx) => svc.lane(({ cx }) => answerNow(sessionId, answer, ctx?.from ?? null, cx));
+  return ({ sessionId, answer } = {}, ctx) => {
+    // Codex, OpenCode e Antigravity respondem pela parte deles (S4), que já usa a fila; chamar dentro dela travaria
+    if (svc.snap?.sessions?.find((x) => x.id === sessionId)?.agent && svc.agents?.answer) return svc.agents.answer(sessionId, answer);
+    return svc.lane(({ cx }) => answerNow(sessionId, answer, ctx?.from ?? null, cx));
+  };
 }
 
 /** "Terminou" e "espera você" das sessões fora do Terminus (notices.js), pelo aviso e o som do app. */
