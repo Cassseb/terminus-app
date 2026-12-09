@@ -95,6 +95,94 @@ const EDITS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+// ── G2 begin: the groups on the spaces and tabs (design 3.7, package G2) ──────────────────────────────
+// The service publishes shared("terminus.decor") (defaults/mods/terminus/decor.js):
+//   { spaces:    { [spaceId]: { group, name, color, colorName } },
+//     terminals: { [address]: { group, name, color, colorName, leader, handle } },
+//     tabs:      { [tabId]:   { group, name, color, colorName, leader } } }
+// `color` is a theme key ("ansi6"), ready for theme()[color]. These edits draw it: the group's dot color and name
+// on a space (sheet-side/spaces.js), ★ and the @name on an agent (sheet-side/agents.js), ★ or a bar on a tab
+// (sheet-tabs/main.js). Same rule as EDITS: if upstream moves one of these lines the build fails, it does not
+// drop the edit silently. They run after EDITS (none of EDITS' anchors is inside these) and are tested in
+// terminus-tests/decor-build.test.mjs, which reads the block between the G2 markers. Raw strings with r##"…"##
+// because the JavaScript has "# in places; `__TERMINUS_LANGUAGE__` is replaced (en / pt-BR) after the edits.
+const DECOR_EDITS: &[(&str, &str, &str)] = &[
+    // spaces.js: one reader of the decoration, next to the rail helper...
+    (
+        "defaults/mods/sheet-side/spaces.js",
+        r##"const railCell = (el) => h_flex().flex_none().justify_center().child(el);
+"##,
+        r##"const railCell = (el) => h_flex().flex_none().justify_center().child(el);
+// Terminus: the group a space belongs to ({ group, name, color }, color a theme key), from shared("terminus.decor").
+const terminusDecor = (id) => (shared("terminus.decor")?.spaces ?? {})[id] ?? null;
+"##,
+    ),
+    // ...the mark (dot, letter or rail square) takes the group's color...
+    (
+        "defaults/mods/sheet-side/spaces.js",
+        r##"      const fill = markFill(t, colors[r.w.id]);
+"##,
+        r##"      const fill = markFill(t, terminusDecor(r.w.id)?.color ?? colors[r.w.id]);
+"##,
+    ),
+    // ...and the group's name sits after the space's name.
+    (
+        "defaults/mods/sheet-side/spaces.js",
+        r##"          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+"##,
+        r##"          .when(Boolean(terminusDecor(w.id)) && !tree, el => el.child(div().flex_none().max_w(96).truncate().px(5).py(1).rounded(4).text_size(10.5).text_color(fill)
+            .tooltip(("__TERMINUS_LANGUAGE__" === "pt-BR" ? "Grupo " : "Group ") + terminusDecor(w.id).name).child(terminusDecor(w.id).name)))
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+"##,
+    ),
+    // agents.js: the reader (by terminal address)...
+    (
+        "defaults/mods/sheet-side/agents.js",
+        r##"export const groupedBySpace = () => shared("agents.sort") === "grouped";
+"##,
+        r##"export const groupedBySpace = () => shared("agents.sort") === "grouped";
+// Terminus: the group an agent's terminal belongs to ({ group, color, leader, handle }), from shared("terminus.decor").
+const terminusDecor = (address) => (shared("terminus.decor")?.terminals ?? {})[address] ?? null;
+"##,
+    ),
+    // ...★ (leader) or a bar (member) before the title, and the @name after it.
+    (
+        "defaults/mods/sheet-side/agents.js",
+        r##"      .child(h_flex().flex_1().min_w(0).items_center().gap(5)
+        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+"##,
+        r##"      .child(h_flex().flex_1().min_w(0).items_center().gap(5)
+        .when(Boolean(terminusDecor(a.address)), el => el.child(terminusDecor(a.address).leader
+          ? div().flex_none().text_size(11).text_color(t[terminusDecor(a.address).color] ?? t.accent).tooltip(("__TERMINUS_LANGUAGE__" === "pt-BR" ? "Líder do grupo " : "Leader of group ") + terminusDecor(a.address).name).child("★")
+          : div().flex_none().w(3).h(14).rounded(2).bg(t[terminusDecor(a.address).color] ?? t.accent).tooltip(("__TERMINUS_LANGUAGE__" === "pt-BR" ? "Grupo " : "Group ") + terminusDecor(a.address).name)))
+        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+        .when(Boolean(terminusDecor(a.address)?.handle), el => el.child(div().flex_none().max_w(96).truncate().text_size(10.5).text_color(t[terminusDecor(a.address).color] ?? t.dim).child(terminusDecor(a.address).handle)))
+"##,
+    ),
+    // tabs: the reader (by tab id)...
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        r##"const TAB_HEIGHT = 35;
+"##,
+        r##"const TAB_HEIGHT = 35;
+// Terminus: the group a tab belongs to ({ group, name, color, leader }), from shared("terminus.decor").
+const terminusDecor = (id) => (shared("terminus.decor")?.tabs ?? {})[id] ?? null;
+"##,
+    ),
+    // ...★ on the leader's tab, a bar in the group's color on the others, before the name.
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        r##"        .child(div().min_w(0).max_w(170).truncate().child(name))
+"##,
+        r##"        .when(Boolean(terminusDecor(c.id)), el => el.child(terminusDecor(c.id).leader
+          ? div().flex_none().text_size(11).text_color(t[terminusDecor(c.id).color] ?? t.accent).tooltip(("__TERMINUS_LANGUAGE__" === "pt-BR" ? "Líder do grupo " : "Leader of group ") + terminusDecor(c.id).name).child("★")
+          : div().flex_none().w(3).h(14).rounded(2).bg(t[terminusDecor(c.id).color] ?? t.accent).tooltip(("__TERMINUS_LANGUAGE__" === "pt-BR" ? "Grupo " : "Group ") + terminusDecor(c.id).name)))
+        .child(div().min_w(0).max_w(170).truncate().child(name))
+"##,
+    ),
+];
+// ── G2 end ─────────────────────────────────────────────────────────────────────────────────────────
+
 /// The main layout with the Terminus panel first in its right-hand stack,
 /// shown: written to OUT_DIR/terminus/layouts/main.json, which src/brand.rs
 /// includes (upstream's file as it is with `upstream-names`).
@@ -226,7 +314,8 @@ fn lines(rel: &str, path: &str, file: &Path, original: String) -> (String, Strin
     // A Windows checkout may have CRLF; the edits are written with LF.
     let theirs = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
     let mut edited = theirs.clone();
-    for (target, from, to) in EDITS {
+    // EDITS first, then the G2 block (DECOR_EDITS): each checked the same way.
+    for (target, from, to) in EDITS.iter().chain(DECOR_EDITS.iter()) {
         if *target == path {
             assert!(edited.contains(from), "terminus_build: {path} no longer has {from:?}; update scripts/terminus_build.rs");
             edited = edited.replacen(from, &to.replace("__TERMINUS_LANGUAGE_CODE__", LANGUAGE_CODE), 1);
