@@ -17,9 +17,10 @@ pub fn rename(s: &str) -> String {
 }
 
 /// `hc`, the core's command, becomes `tm` where it is a word for people:
-/// "hc ls", "`hc …`", "(with hc)", "hc's help". Not the mods' function
-/// (`hc(`, `{ hc, exec }`), not a program name in code (`"hc"`), and not the
-/// `hc` the docs list next to `exec` (the function again).
+/// "hc ls", "`hc …`", "(with hc)", "with hc, so", "# hc: agents", "hc's help".
+/// Not the mods' function (`hc(`, `{ hc, exec }`), not a program name in code
+/// (`"hc"`), not the `hc` the docs list next to `exec` (the function again),
+/// and not the `<hc>` tags the core puts on messages between agents.
 fn rename_cli(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
@@ -29,8 +30,11 @@ fn rename_cli(s: &str) -> String {
         let end = at + 2;
         let before = at.checked_sub(1).map(|j| b[j]);
         let after = b.get(end).copied();
-        let in_word = before.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b'.' | b'-'));
-        let for_people = matches!(after, None | Some(b' ' | b'\'' | b'`' | b')' | b'\n' | b'\r' | b'.' | b';'));
+        let in_word = before.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b'.' | b'-' | b'<'));
+        // A comma after it is prose ("with hc, so") unless it is in a list of names (`{ hc, exec }`).
+        let listed = at >= 2 && matches!(&b[at - 2..at], b"{ " | b", ");
+        let for_people = matches!(after, None | Some(b' ' | b'\'' | b'`' | b')' | b'\n' | b'\r' | b'.' | b';' | b':'))
+            || (after == Some(b',') && !listed);
         let api = before == Some(b'`') && after == Some(b'`') && b[at.saturating_sub(25)..at].windows(6).any(|w| w == b"`exec`");
         if !in_word && for_people && !api {
             out.push_str(&s[last..at]);

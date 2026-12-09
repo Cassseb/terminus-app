@@ -214,6 +214,10 @@ mod tests {
         assert_eq!(text_in("en", "`exec`, `hc` and `writeTextFile` still run"), "`exec`, `hc` and `writeTextFile` still run");
         assert_eq!(text_in("en", "You can use `hc` yourself: hc ls, then hc's help."), "You can use `tm` yourself: tm ls, then tm's help.");
         assert_eq!(text_in("en", "const login = /needs login; run hc machine login \\1$/;"), "const login = /needs login; run tm machine login \\1$/;");
+        assert_eq!(text_in("en", "# hc: agents. Start them with hc, so you stay reachable."), "# tm: agents. Start them with tm, so you stay reachable.");
+        // The tags the core puts on messages between agents stay as they are.
+        assert_eq!(text_in("en", "`<hc from=\"t7\">...</hc>`, and <hc> tags"), "`<hc from=\"t7\">...</hc>`, and <hc> tags");
+        assert_eq!(text_in("en", "import { spaces, run, hc, exec } from \"herdr\";"), "import { spaces, run, hc, exec } from \"herdr\";");
     }
 
     #[test]
