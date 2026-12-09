@@ -30,6 +30,7 @@ import { pendingCard } from "./card.js";
 import { triggerCard, openTrigger } from "./trigger-card.js";
 import { holdOpen } from "./attach.js";
 import { ago } from "./parts.js";
+import { LOOK_KEY, normalizeLook, decorateSnap } from "../look.js";
 import * as N from "./notch-calc.js";
 import { TX as BX, paletteFor, notchTheme, alpha, ring, barContent, grip, sideTab, sideHead, toastView } from "./notch-bar.js";
 
@@ -194,7 +195,8 @@ function onSnapshot(self, snap, cx) {
   self.snap = snap;
   const r = N.eventsBetween(self.memory, snap, Date.now());
   self.memory = r.memory;
-  if (r.events.length) announce(self, r.events, cx);
+  const events = N.allowedEvents(r.events, lookNow().prefs);
+  if (events.length) announce(self, events, cx);
   cx.notify();
 }
 
@@ -464,6 +466,24 @@ async function answer(self, id, a) {
   return r;
 }
 
+/** Os ajustes do Terminus (S7, `terminus.look` no shared): o que mostrar, os avisos, as respostas prontas. */
+function lookNow() {
+  try {
+    return normalizeLook(shared(LOOK_KEY));
+  } catch {
+    return normalizeLook(null);
+  }
+}
+
+function decorated(self, look) {
+  const key = (look.quickReplies ?? []).join("\u0000");
+  const m = self.decorated;
+  if (m && m.snap === self.snap && m.key === key) return m.out;
+  const out = decorateSnap(self.snap, look);
+  self.decorated = { snap: self.snap, key, out };
+  return out;
+}
+
 // ── O desenho ───────────────────────────────────────────────────────────────────────────────────────
 
 /** Um botão discreto (o `.pbtn.ghost` do Electron). */
@@ -657,7 +677,10 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
     const h = Math.ceil(size.height / z);
     if (Math.abs((self.sizes[key] ?? 0) - h) < 2) return;
     self.sizes[key] = h;
-    const cols = layout === "side" ? (self.sizes.limits ?? 0) + (self.sizes.sessions ?? 0) : Math.max(self.sizes.limits ?? 0, self.sizes.sessions ?? 0);
+    const v = self.view ?? "full";
+    const lim = v === "sessions" ? 0 : self.sizes.limits ?? 0;
+    const ses = v === "limits" ? 0 : self.sizes.sessions ?? 0;
+    const cols = layout === "side" ? lim + ses : Math.max(lim, ses);
     self.sizes.panel = cols + footH(layout) + 1;
     cx.notify();
   };
@@ -687,11 +710,16 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
   const sessions = v_flex().id("notch-sessions-in").flex_none().py(8).on_size_change(measure("sessions"))
     .when(side, (el) => el.border_t(1).border_color(c.line))
     .child(rows);
+  const view = self.view ?? "full";
   const content = layout === "side"
-    ? v_flex().id("notch-column").flex_1().min_h(0).overflow_y_scrollbar().child(limits).child(sessions)
-    : h_flex().flex_1().min_h(0).items_start()
-      .child(v_flex().id("notch-limits").w(340).flex_none().h_full().overflow_y_scrollbar().child(limits))
-      .child(v_flex().id("notch-sessions").flex_1().min_w(0).h_full().overflow_y_scrollbar().border_l(1).border_color(c.line).child(sessions));
+    ? v_flex().id("notch-column").flex_1().min_h(0).overflow_y_scrollbar().when(view !== "sessions", (el) => el.child(limits)).when(view !== "limits", (el) => el.child(sessions))
+    : view === "limits"
+      ? v_flex().id("notch-limits").flex_1().min_h(0).overflow_y_scrollbar().child(limits)
+      : view === "sessions"
+        ? v_flex().id("notch-sessions").flex_1().min_h(0).overflow_y_scrollbar().child(sessions)
+        : h_flex().flex_1().min_h(0).items_start()
+          .child(v_flex().id("notch-limits").w(340).flex_none().h_full().overflow_y_scrollbar().child(limits))
+          .child(v_flex().id("notch-sessions").flex_1().min_w(0).h_full().overflow_y_scrollbar().border_l(1).border_color(c.line).child(sessions));
   return v_flex().id("notch-panel").w(width).h(height).flex_none().border_t(1).border_color(c.line).text_color(nt.foreground).text_size(13)
     .on_hover((h, _cx) => {
       if (h) self.zone = "panel";
@@ -753,7 +781,14 @@ function render(self, cx) {
   const F = st.fillet ?? N.FILLET;
   const z = settings()?.zoom || 1;
   const now = Date.now();
-  const snap = self.snap;
+  const look = lookNow();
+  const view = look.view ?? "full";
+  if (self.view !== view) {
+    self.view = view;
+    self.sizes.panel = null;
+  }
+  // o retrato com as respostas prontas (o card.js as lê de snap.quickReplies), o mesmo objeto enquanto nada muda
+  const snap = decorated(self, look);
   const svc = self.link?.svc ?? null;
   const attention = svc?.attention ?? [];
   // os cartões: o escolhido fica; a pergunta nova entra atrás
@@ -800,7 +835,7 @@ function render(self, cx) {
   const phaseKey = [layout, phase.open, phase.row, phase.resting].join("|");
   const barW = N.steadyWidth(self.steady, self.sizes.bar == null ? null : self.sizes.bar, phaseKey, typing(self) || self.hot, now);
   const heights = { ...self.sizes, panel: self.sizes.panel };
-  const box = N.boxOf({ layout, phase, barW, heights, work: st.work ? { width: st.work.width / z, height: st.work.height / z } : null });
+  const box = N.boxOf({ layout, phase, barW, heights, view, work: st.work ? { width: st.work.width / z, height: st.work.height / z } : null });
   const prev = self.lastBox;
   if (!prev || prev.width !== box.width || prev.body !== box.body) {
     self.growing = !prev || box.body > prev.body || (box.body === prev.body && box.width > prev.width);
@@ -839,7 +874,7 @@ function render(self, cx) {
     cx.notify();
   };
   self.t = t;
-  const ctx = { self, t, c, nt, st, snap, now, layout, F, r, sp, box, phase, row, showPanel, ringEl, hidden, pendingTotal, showPending, toast };
+  const ctx = { self, t, c, nt, st, snap, now, view, layout, F, r, sp, box, phase, row, showPanel, ringEl, hidden, pendingTotal, showPending, toast };
   if (layout === "side") return sideView(ctx);
   return topView(ctx);
 }
@@ -856,6 +891,7 @@ function barRow(ctx) {
   const tc = self.link?.svc?.triggerCounts?.() ?? null;
   const items = barContent(c, {
     t: ctx.t,
+    view: ctx.view,
     snap,
     now,
     failed: self.failed,

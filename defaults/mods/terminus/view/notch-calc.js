@@ -34,6 +34,8 @@ export const HOLD_MS = 120_000;
 // ── As larguras e alturas (px lógicos) ─────────────────────────────────────────────────────────────
 /** O painel aberto: o rodapé inteiro cabe sem quebrar linha. */
 export const OPEN_MIN_W = 1100;
+/** "O que mostrar" (Ajustes, `look.view`): só os limites ou só as sessões, o painel estreito (o VIEW_MIN_W do Electron). */
+export const VIEW_MIN_W = { full: OPEN_MIN_W, limits: 440, sessions: 780 };
 export const CARD_MIN_W = 880;
 export const TOAST_MIN_W = 560;
 /** A coluna da lateral aberta, a aba em repouso e o símbolo. */
@@ -140,6 +142,16 @@ export function eventsBetween(memory, snap, now) {
   return { events, memory: { sessions: ev.next, pending: keys, limits, stuck, resetKey, status } };
 }
 
+/**
+ * Os avisos que os Ajustes deixam passar (`look.prefs`, os nomes do Electron): `peek` (terminou / espera você),
+ * `alerts` (80% e 100%), `resetNotice` (10 min antes do reset). A pergunta nova (o cartão) passa sempre.
+ */
+export function allowedEvents(events, prefs = {}) {
+  const on = (k) => prefs?.[k] !== false;
+  return (events ?? []).filter((e) =>
+    e.kind === "finished" || e.kind === "waiting" ? on("peek") : e.kind === "limit" ? on("alerts") : e.kind === "reset" ? on("resetNotice") : true);
+}
+
 /** O tom do aviso (a cor do "flash" no anel): o primeiro evento manda, como no Electron. */
 export function toneOf(events) {
   const first = events?.[0];
@@ -199,7 +211,7 @@ export function steadyWidth(st, natural, phase, hold, now) {
  * @returns {{ width: number, height: number, body: number, inner: number, rowW: number, panelW: number,
  *   rowH: number, panelH: number, shadow: number }}
  */
-export function boxOf({ layout, phase, barW, heights = {}, work }) {
+export function boxOf({ layout, phase, barW, heights = {}, work, view = "full" }) {
   const ww = work?.width > 0 ? work.width : 1536;
   const wh = work?.height > 0 ? work.height : 816;
   const side = layout === "side";
@@ -220,7 +232,7 @@ export function boxOf({ layout, phase, barW, heights = {}, work }) {
   const bar = Math.max(barW ?? 400, 200);
   const rowMin = phase.row === "card" || phase.row === "attn" ? CARD_MIN_W : phase.row === "toast" ? TOAST_MIN_W : 0;
   const rowW = Math.min(Math.max(bar, rowMin || CARD_MIN_W), maxW);
-  const panelW = Math.min(Math.max(bar, OPEN_MIN_W), maxW);
+  const panelW = Math.min(Math.max(bar, VIEW_MIN_W[view] ?? OPEN_MIN_W), maxW);
   const width = Math.min(phase.open ? panelW : phase.row ? Math.max(bar, rowMin) : bar, maxW);
   const body = BAR_H + (phase.row ? rowH : 0) + (phase.open ? panelH : 0);
   const shadow = phase.row || phase.open ? SHADOW : 0;

@@ -16,6 +16,7 @@ import { pendingCard, pruneCards } from "./card.js";
 import { groupsView } from "./groups.js";
 import { groupColor, queueChip } from "./groups-calc.js";
 import { watchChip, openModels, modelTip, panelTriggerCard } from "./trigger-watch.js";
+import { toolsButton, sessionTools } from "./session-tools.js";
 
 // O que a sessão está fazendo, em palavras (o Claude Code diz "input needed" por dentro; aqui vale o que a pessoa tem a fazer).
 function stateText(s, now) {
@@ -119,7 +120,7 @@ function groupTags(t, s, snap) {
   return out;
 }
 
-function row(t, s, now, snap) {
+function row(t, s, now, snap, actions) {
   const st = stateText(s, now);
   const stColor = st.color === "error" ? t.ansi1 : stateColor(t, st.color);
   const since = s.since ? ago(s.since, now) : "";
@@ -136,7 +137,9 @@ function row(t, s, now, snap) {
       .child(stateDot(t, waiting ? "waiting" : s.state))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(s.state === "idle" && !waiting ? t.muted : t.foreground).child(s.name))
       .children(groupTags(t, s, snap))
-      .when(s.cost?.usd != null, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child(fmtUsd(s.cost.usd)))))
+      .when(s.cost?.usd != null, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted).child(fmtUsd(s.cost.usd))))
+      // o ⋯ (T2): mensagem, comando, sessão nova aqui, copiar a última resposta, apelido
+      .child(toolsButton(t, s, actions)))
     .child(h_flex().gap(6).pl(16).text_size(11.5).text_color(stColor).min_w(0)
       .child(div().min_w(0).truncate().child(st.text + (since && since !== "agora" && since !== "now" ? ` · ${since}` : "")))
       // a fila do motor: "na fila: aviso do grupo …", e por que ainda espera
@@ -198,7 +201,14 @@ export function sessionsView(t, snap, now, actions) {
       .child(div().text_size(11.5).text_color(t.dim).text_center().child(T.noSessionsHint)));
   }
   // a linha de cada sessão, com o cartão de resposta logo abaixo
-  const rowOf = (s) => (s.pending ? [row(t, s, now, snap), pendingBox(t, s, snap, actions)] : [row(t, s, now, snap)]);
+  const rowOf = (s) => {
+    const out = [row(t, s, now, snap, actions)];
+    // o painel do ⋯ (T2), logo abaixo da linha; fechado, não há nada
+    const tools = sessionTools(t, { snap, session: s, now }, groupActions(actions));
+    if (tools) out.push(tools);
+    if (s.pending) out.push(pendingBox(t, s, snap, actions));
+    return out;
+  };
   // os grupos (G1): as sessões nas caixas deles, os fora do ar no lugar, depois as sem grupo
   let grouped = null;
   try {

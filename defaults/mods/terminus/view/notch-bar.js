@@ -338,10 +338,15 @@ export function barContent(c, o) {
   const { snap, now } = o;
   const out = [];
   if (!snap) return [div().text_color(c.muted).child(o.failed ? TX.failed : TX.loading)];
+  // "O que mostrar" (Ajustes): só os limites tira a sessão da barra; só as sessões tira o 5h/7d (o Electron)
+  const showSession = o.view !== "limits";
+  const showLimits = o.view !== "sessions";
   const s = snap.focus ?? null;
   const { five, week } = limitsOf(snap);
   if (snap.account) out.push(div().flex_none().font_semibold().text_color(c.text).child(snap.account), sep(c));
-  if (s) {
+  if (!showSession) {
+    // nada da sessão
+  } else if (s) {
     out.push(ident(c, s));
     if (s.otherAccount) out.push(div().flex_none().px(5).rounded_full().bg(alpha(c.amber, 0.14)).border_1().border_color(alpha(c.amber, 0.35)).text_size(10).font_semibold().text_color(c.amber).child(s.otherAccount.name ?? TX.otherAccount));
     // o grupo da sessão, na cor dele (a coroa: ela é a líder)
@@ -355,13 +360,13 @@ export function barContent(c, o) {
     if (s.mode) out.push(modeChip(c, s.mode));
     if (s.ctx) out.push(sep(c), ctxBits(c, s.ctx));
   } else out.push(div().flex_none().text_color(c.muted).child(TX.noSessions));
-  out.push(sep(c));
+  if (showSession && showLimits) out.push(sep(c));
   const rates = h_flex().gap(16).items_center().flex_none().when(Boolean(snap.limits?.stale), (el) => el.opacity(0.5));
   if (five) rates.child(rateBlock(c, "five", five, now));
   if (week) rates.child(rateBlock(c, "week", week, now));
   if (!five && !week) rates.child(div().text_color(c.muted).child(snap.limits?.note || TX.noLimit));
-  out.push(rates);
-  if (snap.limits?.stale && snap.limits?.observedAt) out.push(div().flex_none().text_size(11).text_color(c.muted).child(o.agoText ?? ""));
+  if (showLimits) out.push(rates);
+  if (showLimits && snap.limits?.stale && snap.limits?.observedAt) out.push(div().flex_none().text_size(11).text_color(c.muted).child(o.agoText ?? ""));
   const a = snap.anthropic ?? (snap.claudeStatus?.state === "incident" ? snap.claudeStatus : null);
   if (a) {
     const col = a.severity === "warn" ? c.amber : c.high;
@@ -376,7 +381,7 @@ export function barContent(c, o) {
   }
   if (o.hidden > 0) out.push(pendingChip(c, "notch-pending", TX.pending(o.pendingTotal ?? o.hidden), TX.pendingTip, o.onShowPending));
   const total = snap.sessions?.length ?? 0;
-  if (total > 0) {
+  if (total > 0 && showSession) {
     const elsewhere = (snap.counts?.waiting ?? 0) - (s?.state === "waiting" ? 1 : 0);
     out.push(h_flex().id("notch-more").gap(4).items_center().flex_none().h(17).px(7).rounded(10).border_1()
       .border_color(elsewhere > 0 ? alpha(c.amber, 0.45) : c.line2).text_size(10.5).font_semibold().text_color(elsewhere > 0 ? c.amber : c.muted)
