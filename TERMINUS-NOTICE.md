@@ -23,6 +23,7 @@ merged in. Each changed file is listed here; `git log` has the details.
 | `src/telemetry.rs`, `src/feedback.rs` | off: Terminus sends no usage data or feedback to Herdr's servers |
 | `src/setup.rs` | the setup window's title, app id and texts in our names |
 | `Cargo.toml` | the `upstream-names` feature |
+| `THIRD-PARTY-NOTICES` | only the `Cargo.toml` fingerprint, which the feature changed (no new dependency) |
 | `scripts/terminus-package` | new: packs the release with Terminus names |
 | `tests/fixtures/terminus-core-bin/` | new: stand-in cores for our tests |
 | `.github/workflows/terminus.yml` | new: our CI |
