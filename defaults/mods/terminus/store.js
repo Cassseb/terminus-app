@@ -1,51 +1,105 @@
-// Terminus: o relógio do painel. A cada 2 s o motor (engine.js) relê o que
-// mudou e entrega o retrato novo à tela. Um tique só por vez: se um demora, o
-// próximo espera. Daqui também sai a resposta do cartão: ela é digitada na aba
-// da sessão (term.js), com as travas do Terminus em Electron (lib/answer.js).
+// Terminus: o adaptador entre as telas (main.js, manager.js) e o serviço único (service.js). O tique
+// do motor e a digitação moram no serviço, um só para todas as cópias; daqui sai a ligação dele ao
+// app — o motor (engine.js) sobre o io (io.js), o executor (executor.js) com o mesmo `typed`, o
+// config.json e o modo (mode.js), os avisos do app, a janela do gerenciador, as partes (units.js) —
+// e a resposta do cartão (o pedido `answer`), digitada na aba da sessão (term.js) com as travas do
+// Terminus em Electron (lib/answer.js), na MESMA fila do executor.
+//
+// Cada cópia continua com o que usava antes: `start(cx, onSnapshot, onNotice)`.
 
+import { checking, props, home, appHome, readTextFile, notify, playSound, openOverlay } from 'herdr';
+import { service, surfaceOf, BEAT_MS } from './service.js';
 import { createStore } from './engine.js';
 import { createIo } from './io.js';
+import { createExecutor, createTyped } from './executor.js';
+import { decideMode, sameMode } from './mode.js';
+import { createPaths } from './paths.js';
+import { noticesBetween } from './notices.js';
+import { answerByNumber } from './shortcut.js';
+import { UNITS } from './units.js';
+import { T } from './texts.js';
 import { parseScreen } from './lib/screen.js';
 import { answerPending, withHeldMark, withSkillReminder, SETTLE_MS } from './lib/answer.js';
 
-const TICK_MS = 2000;
+/** A janela do gerenciador: uma só (abrir de novo a troca, no mesmo lugar). */
+export const MANAGER_KEY = 'terminus-manager';
+const MANAGER_SIZE = { width: 760, height: 560 };
 
-/**
- * Liga o motor; `onSnapshot(snap, cx)` recebe cada retrato e `onNotice(notice, cx)` os avisos
- * (o rascunho que não voltou à caixa). Devolve `answer(sessionId, answer)`.
- */
-export function start(cx, onSnapshot, onNotice = () => {}) {
-  const io = createIo();
-  const store = createStore(io);
-  let busy = false;
-  const run = (cx) => {
-    if (busy) return;
-    busy = true;
-    cx.spawn(async (cx) => {
-      try {
-        onSnapshot(await store.tick(Date.now()), cx);
-      } catch (e) {
-        console.log(`terminus: ${e?.message ?? e}`);
-      } finally {
-        busy = false;
-      }
-    });
+/** Abre o gerenciador (a janela com as abas), já na aba `tab` quando ela vem. */
+export function openManager(tab = null) {
+  openOverlay({ kind: 'window', key: MANAGER_KEY, mod: 'terminus', props: { surface: 'manager', ...(tab ? { tab } : {}) }, ...MANAGER_SIZE });
+}
+
+const log = (line) => console.log(`terminus: ${line}`);
+
+/** O que o serviço precisa do app (as `deps` de service.js). Roda uma vez por versão do código. */
+function appDeps() {
+  // um `typed` só: o que o executor digita, e o motor não toma por resposta sua (o markTyped)
+  const typed = createTyped();
+  const where = createPaths({ home: home() });
+  return {
+    log,
+    global: globalThis,
+    typed,
+    readConfig: async () => {
+      const text = await readTextFile(where.configFile(appHome()));
+      return text == null ? null : JSON.parse(text);
+    },
+    readText: (path) => readTextFile(path),
+    decideMode,
+    sameMode,
+    makeEngine: (mode) => {
+      const io = createIo({ mode, typed });
+      return { io, engine: createStore(io) };
+    },
+    makeExecutor: ({ svc, io }) =>
+      createExecutor({
+        lane: svc.lane,
+        term: io.term,
+        typed,
+        sleep: svc.sleep,
+        log,
+        // o rascunho que não voltou à caixa: para a área de transferência, com um aviso no painel
+        onDraftLost: (session, text, stashed) => {
+          svc.clipboard(text);
+          svc.tell({ kind: 'draft', sessionId: session?.id ?? null, stashed: Boolean(stashed) });
+        },
+      }),
+    noticesBetween,
+    announce,
+    openManager,
+    units: UNITS,
+    setup: (svc) => {
+      svc.handle('answer', answerOp(svc));
+      // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`): a opção N da 1ª pergunta aberta
+      svc.onCommand('answer', (n) => {
+        if (!/^[1-9]$/.test(n)) return;
+        const pick = answerByNumber(svc.snap, Number(n));
+        const failed = (error) => svc.tell({ kind: 'answer', sessionId: pick?.sessionId ?? null, error });
+        if (!pick) return failed(T.notice.nothingToAnswer);
+        svc.request('answer', { sessionId: pick.sessionId, answer: pick.answer }).then(
+          (r) => r?.ok || failed(r?.error ?? T.card.failed),
+          (e) => failed(String(e?.message ?? e)),
+        );
+      });
+    },
   };
-  run(cx);
-  cx.timer.every(TICK_MS, (cx) => run(cx));
+}
 
-  // Uma digitação por vez em qualquer aba: duas respostas nunca se intercalam tecla a tecla.
-  let typing = Promise.resolve();
+/** A resposta do cartão: o pedido `answer` ({ sessionId, answer }), digitado na fila única. */
+function answerOp(svc) {
   /** Quando cada sessão levou o lembrete da skill das perguntas pela última vez. */
   const skillRemindedAt = new Map();
 
-  async function answerNow(id, answer, cx) {
+  async function answerNow(id, answer, from, cx) {
+    const store = svc.engine;
+    const io = svc.io;
+    if (!store || !io) return { error: T.loading };
     const pending = store.shown(id);
     const session = store.session(id);
     if (!pending || !session) return { error: 'não há mais nada pendente nesta sessão' };
     const address = io.term.terminalOf(session);
     if (!address) return { error: 'esta sessão roda fora do Terminus: responda no terminal dela' };
-    const sleep = (ms) => new Promise((resolve) => cx.timer.after(ms, () => resolve()));
     // a pergunta respondida, pelas duas chaves: a do cartão e a do transcript
     const keys = [pending.key, store.transcriptPending(id)?.key].filter(Boolean);
     store.answered(id, { keys, until: Infinity, typing: true });
@@ -65,15 +119,17 @@ export function start(cx, onSnapshot, onNotice = () => {}) {
           },
           // a tela crua, para conferir o rascunho antes de responder na caixa do prompt
           readLines: lines,
-          type: (steps) => io.term.type(address, steps, sleep),
+          type: (steps) => io.term.type(address, steps, svc.sleep),
           readTranscript: () => store.transcriptPending(id),
-          sleep,
+          sleep: svc.sleep,
           draftLost: (text, stashed) => {
             // o rascunho nunca se perde: vai para a área de transferência, com um aviso
             try {
               cx.write_to_clipboard(text);
-            } catch {}
-            onNotice({ kind: 'draft', sessionId: id, stashed: Boolean(stashed) }, cx);
+            } catch {
+              svc.clipboard(text);
+            }
+            svc.tell({ kind: 'draft', sessionId: id, stashed: Boolean(stashed) }, from);
           },
         },
       });
@@ -82,19 +138,66 @@ export function start(cx, onSnapshot, onNotice = () => {}) {
       throw e;
     }
     // respondida: o transcript atrasado não traz a pergunta de volta; com erro, o cartão continua
-    if (r?.ok) store.answered(id, { keys, until: Date.now() + SETTLE_MS, typing: false });
-    else store.answered(id, null);
-    run(cx);
+    if (r?.ok) {
+      store.answered(id, { keys, until: Date.now() + SETTLE_MS, typing: false });
+      svc.emit('answered', { sessionId: id });
+    } else store.answered(id, null);
+    svc.tickNow();
     return r;
   }
 
-  /** Responde a pendência da sessão; `cx` é um contexto que dura (o do init ou de um spawn). */
-  function answer(id, a, cx) {
-    const go = () => answerNow(id, a, cx).catch((e) => ({ error: String(e?.message ?? e) }));
-    const result = typing.then(go, go);
-    typing = result.catch(() => null);
-    return result;
-  }
+  // a fila única: a resposta espera a digitação do executor (e a dele espera esta), nunca se intercalam
+  return ({ sessionId, answer } = {}, ctx) => svc.lane(({ cx }) => answerNow(sessionId, answer, ctx?.from ?? null, cx));
+}
 
-  return { answer };
+/** "Terminou" e "espera você" das sessões fora do Terminus (notices.js), pelo aviso e o som do app. */
+function announce(list) {
+  for (const n of list) {
+    try {
+      notify(n.kind === 'asks' ? { title: T.notice.asks(n.name), body: n.text ?? undefined, level: 'warning' } : { title: T.notice.done(n.name), level: 'success' });
+      playSound(n.kind === 'asks' ? 'blocked' : 'done');
+    } catch (e) {
+      log(`aviso: ${e?.message ?? e}`);
+    }
+  }
+}
+
+/**
+ * Liga esta cópia ao serviço: a batida (a cada BEAT_MS) e a entrega do que muda. `onSnapshot(snap, cx)`
+ * recebe cada retrato novo; `onNotice(notice, cx)` os avisos (o rascunho que não voltou à caixa, a
+ * resposta pelo número que falhou). Devolve `{ svc, member }`, ou null no `terminus check`.
+ */
+export function connect(cx, surface, { onSnapshot = () => {}, onNotice = () => {} } = {}) {
+  // no `terminus check` nada liga: nem motor, nem relógio, nem timers
+  if (checking()) return null;
+  const svc = service(appDeps);
+  const member = svc.join({ surface });
+  member.beat(cx);
+  cx.timer.every(BEAT_MS, (cx) => member.beat(cx));
+  cx.spawn(async (cx) => {
+    for (;;) {
+      const d = await member.next();
+      if (!d) return;
+      if (d.snap) onSnapshot(d.snap, cx);
+      for (const n of d.notices) onNotice(n, cx);
+      if (!d.snap && !d.notices.length) cx.notify(); // a fila do que pede você mudou
+    }
+  });
+  return { svc, member };
+}
+
+/**
+ * O painel (e o notch): liga a cópia ao serviço. Devolve `answer(sessionId, answer, cx)`, `command(c)`
+ * (uma tecla do nextCommand: o serviço a atende uma vez só, por mais cópias à vista que a recebam) e
+ * `leave()` (no close da cópia).
+ */
+export function start(cx, onSnapshot, onNotice = () => {}) {
+  const link = connect(cx, surfaceOf(props()), { onSnapshot, onNotice });
+  if (!link) return { answer: async () => ({ error: T.loading }), command: () => {}, leave: () => {} };
+  const { member } = link;
+  return {
+    answer: (id, answer, cx) => member.request('answer', { sessionId: id, answer }, cx).catch((e) => ({ error: String(e?.message ?? e) })),
+    command: (c) => member.command(c),
+    leave: () => member.leave(),
+  };
 }

@@ -1,13 +1,15 @@
 // O painel do Terminus: os limites de uso em cima e as sessões do Claude Code embaixo.
 // O motor de dados (store.js) entrega o "retrato"; esta tela só o desenha.
+// É também o roteador das cópias do mod, por props().surface: "panel" (este painel, o padrão),
+// "manager" (a janela do gerenciador, manager.js) e "notch" (reservado: o do ramo notch).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, window, props, notify, playSound, nextCommand } from "herdr";
+import { theme, window, props, nextCommand } from "herdr";
+import { surfaceOf } from "./service.js";
+import { managerSurface } from "./manager.js";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
 import { start } from "./store.js";
 import { T } from "./texts.js";
-import { noticesBetween } from "./notices.js";
-import { answerByNumber } from "./shortcut.js";
 import { limitsView, incidentBanner } from "./view/limits.js";
 import { sessionsView, totalsLine } from "./view/sessions.js";
 
@@ -16,12 +18,14 @@ const NOTICE_MS = 30_000;
 
 export default class Terminus extends View {
   init(_props, cx) {
+    // o gerenciador (uma janela) é outra tela; o painel e o notch seguem aqui
+    if (surfaceOf(_props ?? props()) === "manager") return void (this.screen = managerSurface(cx, _props ?? props()));
     this.snap = null;
     this.notice = null;
     const engine = start(
       cx,
+      // os avisos de "terminou" e "espera você" saem do serviço, uma vez só para todas as cópias
       (snap, cx) => {
-        announce(noticesBetween(this.snap, snap));
         this.snap = snap;
         cx.notify();
       },
@@ -30,21 +34,13 @@ export default class Terminus extends View {
         cx.notify();
       },
     );
+    this.leave = engine.leave;
     // O cartão responde por aqui; o cx do init dura (é o que espera entre as teclas).
     this.actions = { answer: (id, answer) => engine.answer(id, answer, cx) };
-    // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`): a opção N da 1ª pergunta aberta.
+    // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`), "terminus.manager", "terminus.op {…}":
+    // a mesma tecla chega a cada cópia à vista, e o serviço a atende uma vez só (store.js, service.js).
     cx.spawn(async (cx) => {
-      for (;;) {
-        const c = await nextCommand();
-        const m = /^answer-([1-9])$/.exec(String(c));
-        if (!m) continue;
-        const pick = answerByNumber(this.snap, Number(m[1]));
-        const r = pick ? await this.actions.answer(pick.sessionId, pick.answer) : { error: T.notice.nothingToAnswer };
-        if (!r?.ok) {
-          this.notice = { kind: "answer", sessionId: pick?.sessionId ?? null, error: r?.error ?? T.card.failed, at: Date.now() };
-          cx.notify();
-        }
-      }
+      for (;;) engine.command(String(await nextCommand()));
     });
     // Os tempos ("há 5 min", "reinicia em 2h") andam sozinhos: repinta de vez em quando.
     cx.timer.every(15000, (cx) => {
@@ -54,6 +50,7 @@ export default class Terminus extends View {
   }
 
   render(cx) {
+    if (this.screen) return this.screen.render(cx);
     const t = theme();
     const bare = props()?.bare === true;
     const snap = this.snap;
@@ -80,6 +77,11 @@ export default class Terminus extends View {
         .child(div().flex_1().min_w(0).truncate().child(totals.text))
         .when(totals.add > 0 || totals.del > 0, (e) => e.child(div().text_color(t.ansi2).child(`+${totals.add}`)).child(div().text_color(t.ansi1).child(`−${totals.del}`)))));
   }
+
+  // A cópia saiu (a janela fechou, o painel saiu do layout): o serviço passa o trabalho a outra na hora.
+  async close() {
+    (this.screen?.leave ?? this.leave)?.();
+  }
 }
 
 // O aviso do rascunho que o Terminus guardou para responder e não conseguiu devolver igual.
@@ -88,18 +90,4 @@ function noticeText(n, snap) {
   if (n.kind === "answer") return T.notice.answerFailed(name, n.error);
   if (n.kind !== "draft") return null;
   return n.stashed ? T.notice.draftStashed(name) : T.notice.draftLost(name);
-}
-
-// "Terminou" e "espera você" das sessões fora do Terminus (notices.js), pelo aviso e o som do app.
-function announce(list) {
-  for (const n of list) {
-    try {
-      notify(n.kind === "asks"
-        ? { title: T.notice.asks(n.name), body: n.text ?? undefined, level: "warning" }
-        : { title: T.notice.done(n.name), level: "success" });
-      playSound(n.kind === "asks" ? "blocked" : "done");
-    } catch (e) {
-      console.log(`terminus: aviso: ${e?.message ?? e}`);
-    }
-  }
 }
