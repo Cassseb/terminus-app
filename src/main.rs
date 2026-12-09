@@ -145,7 +145,7 @@ fn main() {
         None if control::raise_running() => return,
         None => {}
         Some("-h" | "--help" | "help") => return print!("{}", brand::text(HELP)),
-        Some("--skill") => return print!("{}", include_str!("SKILL.md")),
+        Some("--skill") => return print!("{}", brand::text(include_str!("SKILL.md"))),
         Some("-V" | "--version" | "version") => return println!("{} {}", brand::APP, env!("CARGO_PKG_VERSION")),
         Some(other) => {
             eprint!("{}", brand::text(&format!("herdr-app: unknown argument {other:?}\n\n{HELP}")));

@@ -69,7 +69,7 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
         .map(|name| command(name, &format!("layout.switch:{name}")).checked(Some(name.as_str()) == shown))
         .chain([MenuItem::separator(), command("Next Layout", "layout.switch")]);
     vec![
-        Menu::new("Herdr").items([
+        Menu::new(crate::brand::NAME).items([
             command("What's New", "app.whats_new"),
             command("Check for Updates…", "app.settings:updates"),
             MenuItem::separator(),
@@ -77,11 +77,11 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            command("Hide Herdr", "app.hide"),
+            command(&format!("Hide {}", crate::brand::NAME), "app.hide"),
             command("Hide Others", "app.hide_others"),
             command("Show All", "app.show_all"),
             MenuItem::separator(),
-            command("Quit Herdr", "app.quit"),
+            command(&format!("Quit {}", crate::brand::NAME), "app.quit"),
         ]),
         Menu::new("File").items([
             command("New Tab", "tab.new"),
@@ -128,7 +128,7 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
         ]),
         Menu::new("Help").items([
             command("Keyboard Shortcuts", "app.help"),
-            command("Welcome to Herdr", "app.welcome"),
+            command(&format!("Welcome to {}", crate::brand::NAME), "app.welcome"),
             MenuItem::separator(),
             command("Send Feedback…", "app.feedback"),
         ]),

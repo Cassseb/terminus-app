@@ -169,7 +169,7 @@ pub fn listing() -> Value {
             .iter()
             .map(|c| {
                 let args: Vec<Value> = c.args.iter().map(|a| json!({ "name": a.name, "required": a.required })).collect();
-                json!({ "name": c.name, "args": args, "about": c.about })
+                json!({ "name": c.name, "args": args, "about": crate::brand::text(c.about) })
             })
             .collect(),
     )

@@ -9,6 +9,12 @@
 
 use std::path::Path;
 
+// Terminus: the shipped mods in our names (src/brand.rs).
+#[path = "src/brand_names.rs"]
+mod brand_names;
+#[path = "scripts/terminus_build.rs"]
+mod terminus_build;
+
 fn walk(dir: &Path, base: &Path, root: &Path, out: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
     entries.sort();
@@ -19,7 +25,7 @@ fn walk(dir: &Path, base: &Path, root: &Path, out: &mut Vec<String>) {
             let path = p.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
             println!("cargo:rerun-if-changed={path}");
             let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            out.push(format!("    ({rel:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{path}\"))),"));
+            out.push(terminus_build::entry(&rel, &path, &p));
         }
     }
 }

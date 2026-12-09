@@ -8,7 +8,9 @@
 //! stay Herdr's, so merging Herdr's new releases stays easy.
 
 use std::borrow::Cow;
-use std::sync::LazyLock;
+
+#[path = "brand_names.rs"]
+mod names;
 
 pub const fn upstream_names() -> bool {
     cfg!(feature = "upstream-names")
@@ -33,22 +35,32 @@ pub const CORE: &str = pick("terminus-core", "herdr-core");
 pub const CORE_CLI: &str = pick("tm", "hc");
 pub const CORE_PREFIX: &str = pick("tm ", "hc ");
 /// Where releases live: app/latest.json, core/latest.json and the installers.
-pub const RELEASES: &str = pick("https://raw.githubusercontent.com/Cassseb/terminus-updates/main", "https://releases.herdr.dev");
+pub const RELEASES: &str = pick(names::RELEASES, "https://releases.herdr.dev");
 
 /// Herdr's telemetry and feedback servers: empty in Terminus, which sends nothing.
 pub const fn herdr_only(url: &'static str) -> &'static str {
     pick("", url)
 }
 
-/// A text for people (help, messages, the setup screen) with Herdr's names
-/// swapped for ours.
+/// A text for people (help, guides, messages, the setup screen) with Herdr's
+/// names swapped for ours: the same rule build.rs applies to the shipped mods
+/// (src/brand_names.rs).
 pub fn text(s: &str) -> Cow<'_, str> {
-    if upstream_names() {
-        return Cow::Borrowed(s);
+    if upstream_names() { Cow::Borrowed(s) } else { Cow::Owned(names::rename(s)) }
+}
+
+/// A notification (`{"notification": {"title", "body"}}`, a toast or dialog)
+/// in our names, whoever made it: the app, a mod or a message from the core.
+pub fn notification(mut spec: serde_json::Value) -> serde_json::Value {
+    if let Some(n) = spec.get_mut("notification").and_then(serde_json::Value::as_object_mut) {
+        for key in ["title", "body"] {
+            if let Some(serde_json::Value::String(s)) = n.get_mut(key) {
+                let ours = text(s).into_owned();
+                *s = ours;
+            }
+        }
     }
-    static HC: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\bhc\b").unwrap());
-    let s = s.replace("https://releases.herdr.dev", RELEASES).replace("herdr-app", APP).replace("herdr-core", CORE).replace("Herdr", NAME);
-    Cow::Owned(HC.replace_all(&s, CORE_CLI).into_owned())
+    spec
 }
 
 /// The WSL probe (src/wsl/find-core.sh), looking for our core instead of Herdr's.
@@ -78,6 +90,42 @@ mod tests {
         );
         // Words that only contain "hc" stay.
         assert_eq!(text("which chcp"), "which chcp");
+        // The mods' `hc()` function stays; the command people type becomes `tm`.
+        assert_eq!(text("import { hc, exec } from \"herdr\"; await hc([\"ls\"]); exec(\"hc\", a)"), "import { hc, exec } from \"herdr\"; await hc([\"ls\"]); exec(\"hc\", a)");
+        assert_eq!(text("`hc(args)` (`hc read <t>` gives a terminal's text)"), "`hc(args)` (`tm read <t>` gives a terminal's text)");
+        assert_eq!(text("`exec`, `hc` and `writeTextFile` still run"), "`exec`, `hc` and `writeTextFile` still run");
+        assert_eq!(text("You can use `hc` yourself: hc ls, then hc's help."), "You can use `tm` yourself: tm ls, then tm's help.");
+        assert_eq!(text("const login = /needs login; run hc machine login \\1$/;"), "const login = /needs login; run tm machine login \\1$/;");
+    }
+
+    #[test]
+    fn notifications_say_terminus() {
+        let spec = serde_json::json!({"kind": "toast", "notification": {"title": "Herdr lost its core", "body": "api needs login; run hc machine login api", "level": "warning"}});
+        assert_eq!(
+            notification(spec),
+            serde_json::json!({"kind": "toast", "notification": {"title": "Terminus lost its core", "body": "api needs login; run tm machine login api", "level": "warning"}})
+        );
+    }
+
+    /// The shipped mods were embedded in our names (build.rs).
+    #[test]
+    fn the_shipped_mods_say_terminus() {
+        let file = |name: &str| {
+            let (_, bytes) = crate::mods::FRAME_MODS.iter().chain(crate::mods::DEFAULT_MODS).find(|(p, _)| *p == name).unwrap_or_else(|| panic!("{name} not shipped"));
+            String::from_utf8(bytes.to_vec()).unwrap()
+        };
+        let welcome = file("welcome/main.js");
+        assert!(welcome.contains("Welcome to Terminus"));
+        assert!(welcome.contains("~/.config/terminus/AGENTS.md"));
+        assert!(!welcome.contains("this.comingFrom"), "the Herdr 1 migration box is gone");
+        assert!(file("settings/main.js").contains("Terminus never sends usage data."));
+        assert!(file("toast/main.js").contains("run tm machine login"));
+        for (name, bytes) in crate::mods::FRAME_MODS.iter().chain(crate::mods::DEFAULT_MODS) {
+            if name.ends_with(".js") {
+                let js = String::from_utf8_lossy(bytes);
+                assert!(!js.contains("Herdr") && !js.contains("herdr-app") && !js.contains("herdr-core"), "{name} still names Herdr");
+            }
+        }
     }
 
     #[test]
