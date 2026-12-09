@@ -276,7 +276,7 @@ pub fn core_min() -> &'static str {
 }
 
 fn semver(v: &str) -> (u64, u64, u64) {
-    let mut p = v.trim().trim_start_matches("hc ").split(['.', '-']).map(|n| n.parse::<u64>().unwrap_or(0));
+    let mut p = v.trim().trim_start_matches(crate::brand::CORE_PREFIX).split(['.', '-']).map(|n| n.parse::<u64>().unwrap_or(0));
     (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0))
 }
 

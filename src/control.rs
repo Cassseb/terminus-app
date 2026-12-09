@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 fn socket() -> PathBuf {
-    mods::app_dir().join("herdr-app.sock")
+    mods::app_dir().join(crate::brand::SOCKET)
 }
 
 /// Serves the socket for this window. A live socket means another window owns this home.
@@ -177,7 +177,7 @@ pub fn save_shot<C: gpui::AppContext>(
 }
 
 fn fail(message: &str) -> i32 {
-    eprintln!("herdr-app: {message}");
+    eprintln!("{}", crate::brand::text(&format!("herdr-app: {message}")));
     2
 }
 

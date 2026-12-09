@@ -487,7 +487,7 @@ fn write_text_script() -> &'static str {
 
 fn find_core_script() -> &'static str {
     static SCRIPT: OnceLock<String> = OnceLock::new();
-    SCRIPT.get_or_init(|| include_str!("wsl/find-core.sh").replace("\r\n", "\n"))
+    SCRIPT.get_or_init(|| crate::brand::core_script(&include_str!("wsl/find-core.sh").replace("\r\n", "\n")))
 }
 
 /// Finds `herdr-core` (`hc`) inside the active WSL distribution.

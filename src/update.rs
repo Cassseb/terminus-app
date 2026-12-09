@@ -41,12 +41,12 @@ fn find_root() -> Option<PathBuf> {
         (bundle.extension()? == "app").then(|| bundle.to_path_buf())
     } else {
         // The release folder holds the binary and its icon; cargo's target/ doesn't.
-        dir.join("herdr-app.svg").is_file().then(|| dir.to_path_buf())
+        dir.join(format!("{}.svg", crate::brand::APP)).is_file().then(|| dir.to_path_buf())
     }
 }
 
 /// The folder or bundle name inside a release tarball.
-const PACKED: &str = if cfg!(target_os = "macos") { "Herdr.app" } else { "herdr-app" };
+const PACKED: &str = if cfg!(target_os = "macos") { crate::brand::MAC_BUNDLE } else { crate::brand::APP };
 
 fn beside(root: &Path, suffix: &str) -> PathBuf {
     let mut name = root.file_name().unwrap_or_default().to_os_string();
@@ -71,7 +71,7 @@ fn target() -> String {
 }
 
 fn releases() -> String {
-    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into())
+    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| crate::brand::RELEASES.into())
 }
 /// The core the app runs, from its `server.status`, and a newer release waiting.
 #[derive(Clone, Default, serde::Serialize)]
@@ -482,7 +482,7 @@ pub fn update_core() {
         c.updating = false;
         match result {
             Ok(now) => {
-                c.version = Some(now.trim_start_matches("hc ").to_owned());
+                c.version = Some(now.trim_start_matches(crate::brand::CORE_PREFIX).to_owned());
                 c.ready = None;
                 crate::telemetry::count("core_update_ok");
             }
@@ -593,9 +593,9 @@ fn run(cmd: &mut Command) -> Result<(), String> {
 
 fn exe_in(app: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        app.join("Contents/MacOS/Herdr")
+        app.join("Contents/MacOS").join(crate::brand::MAC_EXE)
     } else {
-        app.join(format!("herdr-app{}", std::env::consts::EXE_SUFFIX))
+        app.join(format!("{}{}", crate::brand::APP, std::env::consts::EXE_SUFFIX))
     }
 }
 
@@ -606,7 +606,7 @@ fn version_of(app: &Path) -> Option<String> {
     if !out.status.success() {
         return None;
     }
-    text.trim().strip_prefix("herdr-app ").map(str::to_owned)
+    text.trim().strip_prefix(crate::brand::APP).and_then(|v| v.strip_prefix(' ')).map(str::to_owned)
 }
 
 /// `a` is a later version than `b` (semver; `0.2.0-rc.1` comes before `0.2.0`).
@@ -880,7 +880,7 @@ pub fn after_update(connected: std::sync::Arc<crate::hc::Core>) {
             CORE.lock().unwrap().updating = false;
             return;
         }
-        let target = after_update_target(have.trim_start_matches("hc "), latest.as_ref(), crate::hc::GENERATION, crate::hc::core_min());
+        let target = after_update_target(have.trim_start_matches(crate::brand::CORE_PREFIX), latest.as_ref(), crate::hc::GENERATION, crate::hc::core_min());
         let result = crate::core_bin::update_to(target);
         let mut core = CORE.lock().unwrap();
         core.updating = false;
@@ -890,7 +890,7 @@ pub fn after_update(connected: std::sync::Arc<crate::hc::Core>) {
                     let _ = std::fs::remove_dir_all(beside(&root, ".old"));
                 }
                 tracing::info!("herdr-core is {now}");
-                core.version = Some(now.trim_start_matches("hc ").to_owned());
+                core.version = Some(now.trim_start_matches(crate::brand::CORE_PREFIX).to_owned());
                 core.error = None;
             }
             Err(e) => {
@@ -905,7 +905,7 @@ fn after_update_managed(status: Result<serde_json::Value, String>) -> bool {
     match status {
         Ok(status) => {
             let text = |key: &str| status[key].as_str().map(str::to_owned);
-            set_core(text("version").map(|v| v.trim_start_matches("hc ").to_owned()), text("installed_by"));
+            set_core(text("version").map(|v| v.trim_start_matches(crate::brand::CORE_PREFIX).to_owned()), text("installed_by"));
             core().managed.is_some()
         }
         Err(e) => {

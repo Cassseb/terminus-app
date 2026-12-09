@@ -1,0 +1,223 @@
+# Terminus: our CI for the Terminus app (built on herdr-app).
+# upstream's ci.yml and release.yml stay in the tree for merges, but are
+# disabled in this repository: they run four systems on every push.
+#
+# - Linux: upstream's tests, unchanged (built with upstream's names, see
+#   src/brand.rs), our own tests of the Terminus names, and a smoke test of
+#   the build people use.
+# - Windows: the release package (scripts/terminus-package) and a smoke test.
+# - macOS: only when asked (workflow_dispatch), it counts 10x in minutes.
+#
+# Caches: the whole target/, like upstream (the vendored GPUI crates are the
+# slow part), keyed by what the dependencies build from. A source-only push
+# restores an exact hit and saves nothing; scripts/ci-sources keeps unchanged
+# files fresh to Cargo.
+name: terminus
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: "Também compilar para o Mac (conta 10x nos minutos)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminus-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: 1.95.0
+  ZIG_VERSION: 0.16.0
+  CARGO_PROFILE_DEV_DEBUG: "1"
+  CARGO_PROFILE_TEST_DEBUG: "1"
+  CARGO_INCREMENTAL: "0"
+  SAVE_CACHES: ${{ github.ref == 'refs/heads/main' }}
+  # Faster test builds, as upstream's CI: dependencies unoptimized.
+  NO_OPT: --config profile.dev.package."*".opt-level=0 --config profile.dev.package.herdr-shell.opt-level=0
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cache-paths |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: terminus-linux-test-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**', 'crates/**', '.github/workflows/terminus.yml') }}
+          restore-keys: terminus-linux-test-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-
+      - name: Linux build dependencies
+        timeout-minutes: 10
+        run: |
+          scripts/ci-apt \
+            pkg-config clang libclang-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev mesa-vulkan-drivers libfontconfig-dev libfreetype-dev
+      - name: Keep unchanged sources fresh
+        run: scripts/ci-sources restore
+      # upstream's tests expect upstream's names: built with them (src/brand.rs).
+      - name: Build tests (upstream's, unchanged)
+        run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT --no-run
+      - name: Note the sources the cache was built from
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: scripts/ci-sources record
+      - name: Save build cache
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cache-paths
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Tests (upstream's, unchanged)
+        run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT -- --test-threads 4
+      - name: Tests (Terminus names)
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p herdr-app --bin herdr-app $NO_OPT brand::
+      - name: Smoke test (the build people use)
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --locked -p herdr-app $NO_OPT
+          bin=target/debug/herdr-app
+          tmp=$(mktemp -d)
+          run() { env -u HERDR_APP_HOME -u XDG_CONFIG_HOME HOME="$tmp" "$bin" "$@"; }
+          v=$(run --version); echo "version: $v"
+          [ "$v" = "terminus $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" ] || { echo "expected 'terminus <version>'"; exit 1; }
+          help=$(run --help); echo "$help"
+          echo "$help" | grep -q '~/.config/terminus' || { echo "help: no ~/.config/terminus"; exit 1; }
+          echo "$help" | grep -q 'terminus-core (`tm`)' || { echo "help: no terminus-core (tm)"; exit 1; }
+          if echo "$help" | grep -qi 'herdr-app\|herdr-core\|Herdr '; then echo "help still names Herdr"; exit 1; fi
+          # No window open: the control socket it looks for is Terminus's own.
+          if out=$(run ls 2>&1); then echo "ls answered without a window"; exit 1; fi
+          echo "ls: $out"
+          case "$out" in *"$tmp/.config/terminus/terminus.sock"*) ;; *) echo "ls looked elsewhere"; exit 1 ;; esac
+          [ ! -e "$tmp/.config/herdr-app" ] || { echo "a herdr-app folder exists"; exit 1; }
+
+  build-windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cache-paths |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: terminus-windows-release-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**', 'crates/**', '.github/workflows/terminus.yml') }}
+          restore-keys: terminus-windows-release-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-
+      # bindgen's libclang: the runner image's LLVM.
+      - name: Windows build dependencies
+        run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+      - name: Keep unchanged sources fresh
+        run: scripts/ci-sources restore
+      - name: Build and pack
+        run: bash scripts/terminus-package
+      - name: Note the sources the cache was built from
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: scripts/ci-sources record
+      - name: Save build cache
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cache-paths
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Smoke test (the package)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          tar -xzf dist/terminus-windows-x86_64.tar.gz -C smoke
+          if ($LASTEXITCODE) { throw "unpack failed" }
+          Get-ChildItem smoke/terminus | Format-Table Name, Length
+          foreach ($f in "terminus.exe", "terminus.svg", "LICENSE", "THIRD-PARTY-NOTICES", "TERMINUS-NOTICE.md") {
+            if (-not (Test-Path "smoke/terminus/$f")) { throw "the package has no $f" }
+          }
+          $want = "terminus " + (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $v = (& smoke/terminus/terminus.exe --version | Out-String).Trim()
+          Write-Host "version: $v"
+          if ($v -ne $want) { throw "expected '$want', got '$v'" }
+          $help = & smoke/terminus/terminus.exe --help | Out-String
+          Write-Host $help
+          if ($help -match 'herdr-app|herdr-core|Herdr ') { throw "help still names Herdr" }
+          if (-not $help.Contains("~/.config/terminus")) { throw "help: no ~/.config/terminus" }
+          # No window open: the control socket it looks for is Terminus's own.
+          $out = (& smoke/terminus/terminus.exe ls 2>&1 | Out-String).Trim()
+          Write-Host "ls: $out"
+          if (-not $LASTEXITCODE) { throw "ls answered without a window" }
+          $sock = Join-Path $HOME ".config\terminus\terminus.sock"
+          if (-not $out.Contains($sock)) { throw "ls looked elsewhere than $sock" }
+          if (Test-Path (Join-Path $HOME ".config\herdr-app")) { throw "a herdr-app folder exists" }
+      # The account's artifact quota can be full: the build and the smoke test decide.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: terminus-windows-x86_64
+          path: dist/terminus-windows-x86_64.tar.gz
+          retention-days: 14
+
+  build-macos:
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build and pack
+        run: bash scripts/terminus-package
+      - name: Smoke test (the package)
+        run: |
+          mkdir -p smoke && tar -xzf dist/terminus-macos-aarch64.tar.gz -C smoke
+          v=$(smoke/Terminus.app/Contents/MacOS/Terminus --version); echo "version: $v"
+          case "$v" in "terminus "*) ;; *) echo "expected 'terminus <version>'"; exit 1 ;; esac
+      # The account's artifact quota can be full: the build and the smoke test decide.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: terminus-macos-aarch64
+          path: dist/terminus-macos-aarch64.tar.gz
+          retention-days: 14

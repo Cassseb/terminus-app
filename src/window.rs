@@ -984,7 +984,7 @@ impl AppWindow {
         std::thread::spawn(move || {
             if let Ok(s) = core.call("server.status", json!({})) {
                 let text = |k: &str| s.get(k).and_then(Value::as_str).map(str::to_owned);
-                crate::update::set_core(text("version").map(|v| v.trim_start_matches("hc ").to_owned()), text("installed_by"));
+                crate::update::set_core(text("version").map(|v| v.trim_start_matches(crate::brand::CORE_PREFIX).to_owned()), text("installed_by"));
             }
         });
     }
@@ -4454,7 +4454,7 @@ impl AppWindow {
             Request::Run { name, args } => self.run(&name, args, window, cx),
             Request::OpenOverlay { id, spec } => self.open_overlay(id, spec, window, cx),
             Request::CloseOverlay { id } => self.close_overlay(&id, window, cx),
-            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Herdr")),
+            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or(crate::brand::NAME)),
             Request::SetBadge(text) => crate::badge::set(text.as_deref()),
             Request::Refresh => self.refresh_mods(cx),
             Request::Control { cmd, reply } => {
@@ -5621,14 +5621,15 @@ impl AppWindow {
         let core = core.ready.filter(|_| !core.updating && core.managed.is_none());
         let ready = crate::update::ready();
         let available = crate::update::available_for_notification();
-        match (ready, available, core) {
+        let label = match (ready, available, core) {
             (Some(a), _, Some(c)) => Some(format!("Herdr {a} is ready · herdr-core {c} is available")),
             (Some(a), _, None) => Some(format!("Herdr {a} is ready")),
             (None, Some(a), Some(c)) => Some(format!("Herdr {a} and herdr-core {c} are available")),
             (None, Some(a), None) => Some(format!("Herdr {a} is available")),
             (None, None, Some(c)) => Some(format!("herdr-core {c} is available")),
             (None, None, None) => None,
-        }
+        };
+        label.map(|s| crate::brand::text(&s).into_owned())
     }
 
     fn render_update_pill(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

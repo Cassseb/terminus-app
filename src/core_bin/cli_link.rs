@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 
 fn herdr_bundle(exe: &Path) -> bool {
-    exe.is_absolute() && exe.ends_with("Herdr.app/Contents/MacOS/Herdr")
+    exe.is_absolute() && exe.ends_with(Path::new(crate::brand::MAC_BUNDLE).join("Contents/MacOS").join(crate::brand::MAC_EXE))
 }
 
 fn installed_bundle(exe: &Path) -> bool {
@@ -17,7 +17,7 @@ pub(super) fn ensure(home: &Path, exe: &Path) -> io::Result<()> {
     if !installed_bundle(exe) {
         return Ok(());
     }
-    let link = home.join(".local/bin/herdr-app");
+    let link = home.join(".local/bin").join(crate::brand::APP);
     match std::fs::symlink_metadata(&link) {
         Ok(meta) if meta.file_type().is_symlink() => {
             let target = std::fs::read_link(&link)?;

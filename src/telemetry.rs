@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 pub const VERSION: u32 = 1;
-const ENDPOINT: &str = "https://telemetry.herdr.dev/v1/report";
+const ENDPOINT: &str = crate::brand::herdr_only("https://telemetry.herdr.dev/v1/report");
 /// Frozen reports older than this are dropped unsent.
 const KEEP_DAYS: i64 = 7;
 const TICK: Duration = Duration::from_secs(30);
@@ -85,6 +85,10 @@ fn env_off() -> Option<&'static str> {
 }
 
 fn read_env_off() -> Option<&'static str> {
+    // Terminus sends nothing (src/brand.rs).
+    if !crate::brand::upstream_names() {
+        return Some("Terminus");
+    }
     let set = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
     let truthy = |v: String| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes");
     if set("DO_NOT_TRACK").is_some_and(truthy) {
@@ -101,7 +105,7 @@ fn read_env_off() -> Option<&'static str> {
 fn endpoint() -> Option<String> {
     match std::env::var("HERDR_TELEMETRY_URL").ok().filter(|u| !u.is_empty()) {
         Some(url) => Some(url),
-        None => option_env!("HERDR_APP_RELEASE").map(|_| ENDPOINT.to_owned()),
+        None => option_env!("HERDR_APP_RELEASE").map(|_| ENDPOINT.to_owned()).filter(|u| !u.is_empty()),
     }
 }
 
@@ -303,7 +307,7 @@ fn startup_bucket(ms: u64) -> &'static str {
 
 /// A release version (`0.2.0`, `0.2.0-rc.1`), else `other`: never a free string.
 pub(crate) fn version(v: &str) -> String {
-    let v = v.trim().trim_start_matches("hc ").trim_start_matches('v');
+    let v = v.trim().trim_start_matches(crate::brand::CORE_PREFIX).trim_start_matches('v');
     let number = |s: &str| !s.is_empty() && s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit());
     let (core, pre) = v.split_once('-').map_or((v, None), |(c, p)| (c, Some(p)));
     let parts: Vec<&str> = core.split('.').collect();
