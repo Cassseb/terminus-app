@@ -185,6 +185,8 @@ jobs:
           $sock = Join-Path $HOME ".config\terminus\terminus.sock"
           if (-not $out.Contains($sock)) { throw "ls looked elsewhere than $sock" }
           if (Test-Path (Join-Path $HOME ".config\herdr-app")) { throw "a herdr-app folder exists" }
+          # `ls` failed on purpose (no window): its exit code is not this step's.
+          exit 0
       # The account's artifact quota can be full: the build and the smoke test decide.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
