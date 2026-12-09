@@ -155,7 +155,7 @@ fn launch_failure(record: &Value, output: &str) -> Option<String> {
 /// The shipped layouts (defaults/layouts): `main` is Herdr's window (spaces
 /// sidebar, tab bar).
 const LAYOUTS: &[(&str, &str)] = &[
-    ("main", include_str!("../defaults/layouts/main.json")),
+    ("main", crate::brand::MAIN_LAYOUT),
     ("terminals", include_str!("../defaults/layouts/terminals.json")),
     ("win98", include_str!("../defaults/layouts/win98.json")),
 ];

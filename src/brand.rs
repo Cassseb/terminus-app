@@ -38,6 +38,9 @@ pub const CORE_PREFIX: &str = pick("tm ", "hc ");
 /// Where releases live: app/latest.json, core/latest.json and the installers.
 pub const RELEASES: &str = pick(names::RELEASES, "https://releases.herdr.dev");
 
+/// The main layout, with the Terminus panel (scripts/terminus_build.rs: layouts).
+pub const MAIN_LAYOUT: &str = include_str!(concat!(env!("OUT_DIR"), "/terminus/layouts/main.json"));
+
 /// The icon on the setup screen (assets/terminus/ has all of Terminus's icons).
 pub const SETUP_ICON: &[u8] = if upstream_names() {
     include_bytes!("../assets/icons/herdr-ui-icon-clean.png")
@@ -272,6 +275,24 @@ mod tests {
         assert!(find(crate::mods::FRAME_MODS_PT, "settings/main.js").contains("this.languagePicker(t)"));
         assert_eq!(crate::mods::FRAME_MODS.len(), crate::mods::FRAME_MODS_PT.len());
         assert_eq!(crate::mods::DEFAULT_MODS.len(), crate::mods::DEFAULT_MODS_PT.len());
+    }
+
+    /// The main layout has the Terminus panel first in its right-hand stack, shown.
+    #[test]
+    fn the_main_layout_shows_the_terminus_panel() {
+        let layout: serde_json::Value = serde_json::from_str(MAIN_LAYOUT).unwrap();
+        fn find<'a>(n: &'a serde_json::Value, id: &str) -> Option<&'a serde_json::Value> {
+            if n["id"] == id {
+                return Some(n);
+            }
+            n["children"].as_array()?.iter().find_map(|c| find(c, id))
+        }
+        let body = find(&layout, "panel-body").unwrap();
+        assert_eq!(body["children"][0]["content"]["mod"], "terminus");
+        assert_eq!(body["active"], "terminus");
+        assert_eq!(find(&layout, "panel").unwrap()["hidden"], false);
+        let tabs = String::from_utf8(crate::mods::DEFAULT_MODS.iter().find(|(p, _)| *p == "sheet-tabs/main.js").unwrap().1.to_vec()).unwrap();
+        assert!(tabs.contains("panelButton(\"terminus\""));
     }
 
     #[test]

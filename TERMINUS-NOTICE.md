@@ -15,11 +15,15 @@ merged in. Each changed file is listed here; `git log` has the details.
 |---|---|
 | `src/brand.rs` | new: the app's names (command, home folder, control socket, macOS bundle), the core it runs (`terminus-core`, `tm`), the release server, and texts for people with our names; upstream's names in builds with the `upstream-names` feature, used only to run upstream's tests unchanged |
 | `src/brand_names.rs` | new: the one rule that puts a text for people in our names (Herdr, herdr-app, herdr-core and the `hc` command), shared by `src/brand.rs` and `build.rs` |
-| `build.rs`, `scripts/terminus_build.rs` (new) | the shipped mods (`defaults/mods`, `defaults/frame`) are embedded in our names, with our logo, in English and in Portuguese (`<NAME>_PT`); checked edits: no "Coming from herdr?" note in the welcome, a language choice on the welcome and in Settings › Look, and Settings says Terminus never sends usage data; the Windows program icon is ours |
+| `build.rs`, `scripts/terminus_build.rs` (new) | the shipped mods (`defaults/mods`, `defaults/frame`) are embedded in our names, with our logo, in English and in Portuguese (`<NAME>_PT`); checked edits: no "Coming from herdr?" note in the welcome, a language choice on the welcome and in Settings › Look, Settings says Terminus never sends usage data, and the Terminus panel's button in the tab bar and on the welcome's list; the main layout with the Terminus panel; the Windows program icon is ours |
 | `i18n/` (new), `scripts/terminus-i18n-check.py`, `scripts/terminus-i18n-js-check.py` (new) | Portuguese (Brazil): the dictionary for the shipped mods and the app's own texts, and the tools that check it against the source and as JavaScript |
 | `assets/terminus/` | new: Terminus's own icons (`terminus.svg` is the source; `.ico` for Windows with a light edge, `.icns` for macOS, the setup and welcome pictures) |
 | `src/main.rs` | declares `brand`; help, `--skill`, version, window title and app id from `brand` |
 | `src/mods.rs` | the home folder from `brand`; the `AGENTS.md` it writes there in our names; the shipped mods installed in the language people see; our mods get the `terminus` host module |
+| `defaults/mods/terminus/` | new: the Terminus panel (sessions and usage limits); its `lib/` brings the Terminus Electron app's own pure code (same owner) |
+| `defaults/mods/workspace-chrome/terminus.svg` | new: the panel's icon on the welcome |
+| `src/window.rs` | the shipped main layout comes from `brand::MAIN_LAYOUT` (the Terminus panel first in the right-hand stack, shown) |
+| `terminus-tests/` | new: the panel engine's tests (Node) and a comparison with the Electron app on a real machine |
 | `src/terminus_host.rs` | new: the `terminus` host module for Terminus's mods (the end of a big file, file sizes and times, whether a process runs) |
 | `src/control.rs` | the control socket and its messages from `brand` |
 | `src/core_bin.rs`, `src/core_bin/cli_link.rs` | finds, installs and links `terminus-core`/`tm` with the names from `brand` |

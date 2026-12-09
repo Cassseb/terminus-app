@@ -106,6 +106,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: >-
           cargo test --locked -p herdr-app -p herdr-shell $NO_OPT 'brand::'
+      # The sessions and limits panel's engine (defaults/mods/terminus/engine.js)
+      # in Node, with made-up data: dead pids, the 3 s wait, the open question, modes.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+      - name: Terminus panel engine (node)
+        if: ${{ !cancelled() }}
+        run: node --test terminus-tests/*.test.mjs
       - name: Smoke test (the build people use)
         if: ${{ !cancelled() }}
         run: |
@@ -124,6 +133,8 @@ jobs:
           echo "ls: $out"
           case "$out" in *"$tmp/.config/terminus/terminus.sock"*) ;; *) echo "ls looked elsewhere"; exit 1 ;; esac
           [ ! -e "$tmp/.config/herdr-app" ] || { echo "a herdr-app folder exists"; exit 1; }
+          # The Terminus panel loads, with the terminus host module (src/terminus_host.rs).
+          HOME="$tmp" "$bin" check defaults/mods/terminus
       # The shipped mods are rewritten at build time (names, edits, the pt-BR
       # dictionary): every rewritten file must still be valid JavaScript.
       - name: Shipped mods parse (English and Portuguese)

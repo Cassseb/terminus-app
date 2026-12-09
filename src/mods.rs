@@ -1701,9 +1701,11 @@ pub fn install_check_policy() {
 /// What mods may touch, and the `herdr` module they import.
 pub fn install_policy() -> async_channel::Receiver<Request> {
     herdr_shell::policy::update_default(|p| {
-        p.with_capabilities(capabilities())
+        let p = p.with_capabilities(capabilities())
             .with_host_module(module(Instance { name: String::new(), props: Value::Null }, 0))
-            .expect("herdr module is valid")
+            .expect("herdr module is valid");
+        // Terminus: our mods' host functions in the default policy too (`terminus check` uses it).
+        if crate::brand::upstream_names() { p } else { p.with_host_module(crate::terminus_host::module()).expect("terminus module is valid") }
     });
     let (tx, rx) = async_channel::unbounded();
     let _ = REQUESTS.set(tx);

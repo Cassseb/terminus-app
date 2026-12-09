@@ -60,6 +60,33 @@ const EDITS: &[(&str, &str, &str)] = &[
         "        this.row(t, \"Appearance\", \"Light or dark, or as your system is now.\", this.appearancePicker(t)),\n",
         "        this.row(t, PT ? \"Idioma\" : \"Language\", PT ? \"O idioma do Terminus. Trocar reinicia o app; os terminais continuam rodando.\" : \"Terminus's language. Changing it restarts the app; your terminals keep running.\", this.languagePicker(t)),\n        this.row(t, \"Appearance\", \"Light or dark, or as your system is now.\", this.appearancePicker(t)),\n",
     ),
+    // The Terminus panel (defaults/mods/terminus): a button in the tab bar, beside Files and Changes.
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        "const enabled = shared(\"workspace.panels\") ?? [\"files\", \"changes\"];",
+        "const enabled = shared(\"workspace.panels\") ?? [\"terminus\", \"files\", \"changes\"];",
+    ),
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        "const panelWidths = (enabled.includes(\"files\") ? 64 : 0) + (enabled.includes(\"changes\") ? 86 : 0);",
+        "const panelWidths = (enabled.includes(\"terminus\") ? 92 : 0) + (enabled.includes(\"files\") ? 64 : 0) + (enabled.includes(\"changes\") ? 86 : 0);",
+    ),
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        "enabled.filter(panel => panel === \"files\" || panel === \"changes\")",
+        "enabled.filter(panel => panel === \"terminus\" || panel === \"files\" || panel === \"changes\")",
+    ),
+    (
+        "defaults/mods/sheet-tabs/main.js",
+        "        .when(panelIcons && enabled.includes(\"files\"), el => el.child(panelButton(\"files\", \"Files\", \"mods/files/file.svg\")))\n",
+        "        .when(panelIcons && enabled.includes(\"terminus\"), el => el.child(panelButton(\"terminus\", \"Terminus\", \"mods/terminus/icon.svg\")))\n        .when(panelIcons && enabled.includes(\"files\"), el => el.child(panelButton(\"files\", \"Files\", \"mods/files/file.svg\")))\n",
+    ),
+    // ...and first on the welcome's list of panels.
+    (
+        "defaults/frame/welcome/main.js",
+        "const PANELS = [\n",
+        "const PANELS = [\n  { id: \"terminus\", icon: \"terminus\", title: \"Terminus\", about: PT ? \"As suas sessões do Claude Code e os limites de uso, com o ritmo de agora.\" : \"Your Claude Code sessions and usage limits, with the pace right now.\" },\n",
+    ),
     // Telemetry is off for good (src/telemetry.rs): say so, not "off for now".
     (
         "defaults/frame/settings/main.js",
@@ -67,6 +94,33 @@ const EDITS: &[(&str, &str, &str)] = &[
         "const why = s?.off_because === \"Terminus\" ? (PT ? \"O Terminus nunca envia dados de uso.\" : \"Terminus never sends usage data.\") : s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;",
     ),
 ];
+
+/// The main layout with the Terminus panel first in its right-hand stack,
+/// shown: written to OUT_DIR/terminus/layouts/main.json, which src/brand.rs
+/// includes (upstream's file as it is with `upstream-names`).
+pub fn layouts() {
+    println!("cargo:rerun-if-changed=defaults/layouts/main.json");
+    let text = std::fs::read_to_string("defaults/layouts/main.json").unwrap();
+    let out = Path::new(&std::env::var("OUT_DIR").unwrap()).join("terminus/layouts");
+    std::fs::create_dir_all(&out).unwrap();
+    if upstream() {
+        std::fs::write(out.join("main.json"), text).unwrap();
+        return;
+    }
+    let mut layout: serde_json::Value = serde_json::from_str(&text).unwrap();
+    fn node<'a>(n: &'a mut serde_json::Value, id: &str) -> Option<&'a mut serde_json::Value> {
+        if n["id"] == id {
+            return Some(n);
+        }
+        n.get_mut("children")?.as_array_mut()?.iter_mut().find_map(|c| node(c, id))
+    }
+    let body = node(&mut layout, "panel-body").expect("terminus_build: main.json has no panel-body stack");
+    body["children"].as_array_mut().expect("panel-body has children").insert(0, serde_json::json!({ "id": "terminus", "type": "block", "content": { "mod": "terminus" } }));
+    body["active"] = "terminus".into();
+    let panel = node(&mut layout, "panel").expect("terminus_build: main.json has no panel column");
+    panel["hidden"] = false.into();
+    std::fs::write(out.join("main.json"), serde_json::to_string_pretty(&layout).unwrap() + "\n").unwrap();
+}
 
 /// Herdr's pictures that Terminus ships its own of (assets/terminus/), under
 /// the same name, so the mods that show them stay as they are.
