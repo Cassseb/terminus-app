@@ -46,7 +46,7 @@ const TX = IS_EN
       noLimit: "sem leitura de limite",
       waiting: (n) => `${n} esperando você`,
       busy: (n) => `${n} trabalhando`,
-      idle: (n) => `${n} ${n > 1 ? "ociosas" : "ociosa"}`,
+      idle: (n) => `${n} ${n > 1 ? "paradas" : "parada"}`,
       layouts: { top: "Barra no topo", symbol: "Só o símbolo", side: "Na lateral", float: "Flutuante" },
       layoutTip: "Como o notch aparece",
       hide: (key) => `Ocultar (${key})`,
@@ -246,19 +246,31 @@ function barRow(t, c, st, snap, now, { gripSpace = false } = {}) {
   return row;
 }
 
-/** O rodapé do painel aberto: os jeitos, ocultar e desligar. */
-function footer(c, st) {
+/**
+ * O rodapé do painel aberto: os jeitos, ocultar e desligar. Numa coluna só (a lateral, 420 px) não
+ * cabe numa linha: os jeitos em cima, as ações embaixo, à direita.
+ */
+function footer(c, st, columns) {
   const button = (id, label, on, action, tip) => div().id(id).px(8).py(3).rounded(6).text_size(11).flex_none()
     .text_color(on ? c.text : c.muted).when(on, (el) => el.bg(c.raise))
     .cursor_pointer().hover((el) => el.bg(c.raise)).when(Boolean(tip), (el) => el.tooltip(tip))
     .on_click(() => notchAction(action))
     .child(label);
+  const layouts = LAYOUTS.map((l) => button(`notch-layout-${l}`, TX.layouts[l], st.layout === l, `layout-${l}`, TX.layoutTip));
+  const actions = [
+    ...((st.screens ?? 1) > 1 ? [button("notch-screen", TX.nextScreen, false, "screen-next", TX.nextScreenTip)] : []),
+    button("notch-hide", TX.hide(st.hotkey), false, "hide"),
+    button("notch-off", TX.off, false, "off", TX.offTip),
+  ];
+  if (columns === 1) {
+    return v_flex().flex_none().px(8).py(3).gap(1).border_t(1).border_color(c.line)
+      .child(h_flex().h(26).gap(2).items_center().children(layouts))
+      .child(h_flex().h(26).gap(2).items_center().justify_end().children(actions));
+  }
   return h_flex().h(32).flex_none().px(8).gap(2).items_center().border_t(1).border_color(c.line)
-    .children(LAYOUTS.map((l) => button(`notch-layout-${l}`, TX.layouts[l], st.layout === l, `layout-${l}`, TX.layoutTip)))
+    .children(layouts)
     .child(div().flex_1())
-    .when((st.screens ?? 1) > 1, (el) => el.child(button("notch-screen", TX.nextScreen, false, "screen-next", TX.nextScreenTip)))
-    .child(button("notch-hide", TX.hide(st.hotkey), false, "hide"))
-    .child(button("notch-off", TX.off, false, "off", TX.offTip));
+    .children(actions);
 }
 
 /** O painel aberto: o aviso do Claude, o do rascunho, os limites e as sessões (com o cartão). */
@@ -276,7 +288,7 @@ function panel(t, c, st, snap, now, actions, notice, columns) {
     .when(Boolean(banner), (el) => el.child(div().px(8).pt(6).child(banner)))
     .when(Boolean(notice), (el) => el.child(div().mx(8).mt(6).px(10).py(6).rounded(6).border_1().border_color(t.blocked).text_size(12).child(notice)))
     .child(content)
-    .child(footer(c, st));
+    .child(footer(c, st, columns));
 }
 
 // ── Os jeitos ────────────────────────────────────────────────────────────────────────────────
