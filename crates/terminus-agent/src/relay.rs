@@ -129,8 +129,8 @@ pub fn exchange(address: String, line: Vec<u8>, timeout: Duration) -> Value {
 
 fn talk(address: &str, line: &[u8], deadline: Instant) -> Value {
     let Ok(mut conn) = sys::connect(address, deadline) else { return error(NOT_OPEN) };
-    if conn.write_all(line).and_then(|()| conn.flush()).is_err() {
-        return error(NOT_OPEN);
+    if let Err(e) = conn.write_all(line).and_then(|()| conn.flush()) {
+        return error(if late(&e) { LATE } else { NOT_OPEN });
     }
     let mut buf = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
@@ -144,9 +144,14 @@ fn talk(address: &str, line: &[u8], deadline: Instant) -> Value {
                 }
             }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            Err(_) => return error(NOT_OPEN),
+            Err(e) => return error(if late(&e) { LATE } else { NOT_OPEN }),
         }
     }
+}
+
+/// O prazo do soquete passou: é o "não respondeu a tempo", não o "não está aberto".
+fn late(e: &std::io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
 #[cfg(unix)]
@@ -169,8 +174,8 @@ mod sys {
 
     pub fn connect(address: &str, deadline: Instant) -> std::io::Result<UnixStream> {
         let s = UnixStream::connect(address)?;
-        // a thread não fica presa depois do prazo
-        let left = deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        // a thread não fica presa depois do prazo; a folga deixa quem espera vencer sempre
+        let left = deadline.saturating_duration_since(Instant::now()) + Duration::from_secs(1);
         s.set_read_timeout(Some(left))?;
         s.set_write_timeout(Some(left))?;
         Ok(s)
