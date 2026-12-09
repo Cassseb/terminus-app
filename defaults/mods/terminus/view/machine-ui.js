@@ -11,6 +11,8 @@ export const ICON = {
   alert: "mods/terminus/icons/alert.svg",
   check: "mods/workspace-chrome/check.svg",
   x: "mods/workspace-chrome/x.svg",
+  down: "mods/workspace-chrome/chevron-down.svg",
+  up: "mods/terminus/icons/chevron-up.svg",
 };
 
 /** A barra corre até o valor novo (o `transition: width 0.3–0.4s` do Electron). */

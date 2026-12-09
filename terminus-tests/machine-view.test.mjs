@@ -238,15 +238,15 @@ const walkSvg = (el) => {
   return out;
 };
 
-test('o cartão abre a aba Máquina (pelas ações, ou pelo serviço)', async () => {
+test('o botão ↗ do cartão abre a aba Máquina (pelas ações, ou pelo serviço)', async () => {
   const snap = await machineSnap();
   const opened = [];
   const card = machineCard(t, { snap, now: NOW }, { openManager: (tab) => opened.push(tab) });
-  const cx = click(byId(card, 'machine-card-inner'));
+  const cx = click(byId(card, 'machine-open'));
   assert.deepEqual(opened, ['machine']);
-  assert.equal(cx.stopped, 0);
+  assert.equal(cx.stopped, 1, 'o clique não chega ao que está embaixo');
   // sem ações e sem serviço, o clique não quebra
-  click(byId(machineCard(t, { snap, now: NOW }, null), 'machine-card-inner'));
+  click(byId(machineCard(t, { snap, now: NOW }, null), 'machine-open'));
 });
 
 test('o cartão fica no fim da coluna dos limites', async () => {
@@ -465,4 +465,37 @@ test('as duas línguas têm as mesmas chaves (nada fica sem tradução)', () => 
   assert.equal(E.gb(1536), '1.5 GB');
   assert.equal(P.gb(1536), '1,5 GB');
   assert.equal(P.gb(200 * 1024), '200 GB');
+});
+
+test('o cartão fechado é a barra HUD de 32 px; "Mais" abre os recursos, a tendência e as sessões, "Menos" recolhe', async () => {
+  const snap = await machineSnap({ steps: 4 });
+  const closed = machineCard(t, { snap, now: NOW }, null);
+  assert.equal(byId(closed, 'machine-bar').props.h, 32);
+  assert.ok(texts(byId(closed, 'machine-bar')).includes('Máquina') && texts(byId(closed, 'machine-bar')).includes('em ordem') && texts(byId(closed, 'machine-bar')).includes('Mais'));
+  const more = byId(closed, 'machine-more-reveal');
+  assert.equal(more.props.h, 0, 'fechado: a altura é 0 (não empurra as sessões)');
+  assert.equal(more.props.opacity, 0);
+  assert.deepEqual(more.motion, ['height', 'opacity']);
+  // o conteúdo mede a altura dele; aberto, a caixa vai a ela
+  const cx = fakeCx();
+  byId(closed, 'machine-more-inner').on.on_size_change({ width: 300, height: 180 }, cx);
+  click(byId(closed, 'machine-more'), cx);
+  const open = machineCard(t, { snap, now: NOW }, null);
+  assert.ok(texts(byId(open, 'machine-bar')).includes('Menos'));
+  assert.equal(byId(open, 'machine-more-reveal').props.h, 180);
+  assert.equal(byId(open, 'machine-more-reveal').props.opacity, 1);
+  // a tendência: um traço por recurso com histórico (memória, compromisso; a CPU ainda não tem média)
+  assert.deepEqual(ids(open).filter((i) => /^machine-trend-/.test(i)), ['machine-trend-mem', 'machine-trend-commit']);
+  assert.equal(byId(open, 'machine-spark-mem').props.w, 60);
+  assert.equal(byId(open, 'machine-spark-mem').kids.length, 4, 'um ponto a cada 30 s');
+  // sem a leitura de "O que pesa", diz que lê; com ela, as sessões que mais pesam e o atalho
+  assert.ok(texts(open).includes(P.reading));
+  snap.machineDetail = detail();
+  const withDetail = machineCard(t, { snap, now: NOW }, { openManager: (tab) => (globalThis.__opened = tab) });
+  assert.ok(texts(withDetail).includes('Sessões mais pesadas') && texts(withDetail).includes('api') && texts(withDetail).includes('next dev :3013 (0,9 GB)'));
+  assert.ok(texts(withDetail).includes('Painel completo de processos (2 sessões · 2 programas)'));
+  click(byId(withDetail, 'machine-full'));
+  assert.equal(globalThis.__opened, 'machine');
+  click(byId(withDetail, 'machine-more'));
+  assert.ok(texts(byId(machineCard(t, { snap, now: NOW }, null), 'machine-bar')).includes('Mais'), 'recolheu');
 });

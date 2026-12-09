@@ -487,3 +487,29 @@ test('o pedido machine.detail: lê se não há leitura recente, ou quando se ped
   await ask({ refresh: true });
   assert.equal(w.reads, 2);
 });
+
+test('o contrato do Maestro (G7): resources() lê agora e devolve { text, killable } no formato do Electron; killTree encerra', async () => {
+  const w = world();
+  withProcesses(w);
+  await w.sample();
+  const r = await w.api.resources();
+  assert.match(r.text, /^Memória: /);
+  assert.ok(r.killable instanceof Map);
+  assert.deepEqual([...r.killable.keys()], [101]);
+  assert.deepEqual(r.killable.get(101), { pid: 101, label: 'next dev :3013', mb: 900, sessionId: 's1', session: 'api' });
+  assert.equal(r.sessions.length, 2);
+  assert.ok(Array.isArray(r.apps));
+  const reads = w.reads;
+  await w.api.resources();
+  assert.equal(w.reads, reads + 1, 'lê de novo a cada pedido (o Maestro guarda 60 s por conta dele)');
+  assert.deepEqual(await w.api.killTree(101), { ok: true, killed: 1 });
+  assert.deepEqual(w.kills, [101]);
+  w.killResult = { error: 'o processo 101 não fechou' };
+  assert.deepEqual(await w.api.killTree(101), { error: 'o processo 101 não fechou' });
+  assert.deepEqual(await w.api.killTree('x'), { error: 'pid inválido' });
+  // os processos não se leram: resources() lança (o Maestro diz "não consegui ler agora")
+  w.deps.host.topProcesses = async () => {
+    throw new Error('sem permissão');
+  };
+  await assert.rejects(() => w.api.resources(), /sem permissão/);
+});

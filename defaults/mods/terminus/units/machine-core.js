@@ -16,7 +16,10 @@
 //   svc.machine.detail        o "O que pesa" da última leitura (ver detailView), ou null
 //   svc.machine.want()        a tela diz que olha o "O que pesa": ele passa a ser lido a cada 30 s por 75 s
 //   svc.machine.read()        lê o "O que pesa" já → a visão
-//   svc.machine.report()      o texto dos recursos para o Maestro ("Memória: …", "Cada sessão, com o que abriu: …")
+//   svc.machine.resources()   (G7) lê agora: { text, killable: Map<pid, { pid, label, mb, sessionId, session }>, sessions, apps } — o
+//                             `summarizeResources` do Electron; lança se não leu
+//   svc.machine.killTree(pid) (G7) encerra com o que abriu: { ok, killed } | { error } (quem pede confere o `killable`)
+//   svc.machine.report()      só o `text` de resources()
 //   svc.machine.killable(pid) o processo que uma sessão abriu e que se pode encerrar, ou null
 //   svc.machine.kill(pid)     encerra (com o que ele abriu): { ok, label, mb, session } | { error }
 //   svc.on('machine', view)   cada amostra nova;  svc.on('machine.alert', { id, title, body })  um aviso
@@ -298,6 +301,32 @@ export function createMachine(svc, deps = {}) {
     return { ok: true, label: k.label, mb: k.mb, session: k.session };
   }
 
+  /**
+   * O contrato do Maestro (G7): os recursos lidos agora, no formato do `summarizeResources` do Electron — `text` (vai ao
+   * pedido) e `killable` (Map pid → { pid, label, mb, sessionId, session }: só se propõe encerrar o que está aí); com as
+   * `sessions` e os `apps` de brinde. Lança se os processos não se leram (o Maestro então diz "não consegui ler agora").
+   */
+  async function resources() {
+    await read();
+    if (!detail || detailError) throw new Error(detailError ?? "não li os processos");
+    return { text: detail.data.text, killable: detail.data.killable, sessions: detail.data.sessions, apps: detail.data.apps };
+  }
+
+  /** Encerra o processo e o que ele abriu (o Rust recusa o sistema e o próprio app): { ok } | { error }. Quem confere se pode é quem chama (o Maestro, com o `killable`; a tela, por `kill`). */
+  async function killTree(pidArg) {
+    const pid = Number(pidArg);
+    if (!Number.isInteger(pid) || pid <= 0) return { error: "pid inválido" };
+    if (typeof host.killTree !== "function") return { error: "o app não encerra processos" };
+    try {
+      const r = await host.killTree(pid);
+      if (r?.error) return { error: r.error };
+      detail = null; // o que se leu já não vale
+      return { ok: true, killed: r?.killed ?? 0 };
+    } catch (e) {
+      return { error: message(e) };
+    }
+  }
+
   const killable = (pid) => detail?.data?.killable.get(Number(pid)) ?? null;
 
   async function report() {
@@ -338,6 +367,8 @@ export function createMachine(svc, deps = {}) {
     },
     want,
     read,
+    resources,
+    killTree,
     report,
     kill,
     killable,

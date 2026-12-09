@@ -130,13 +130,13 @@ function chart(t, history) {
   });
   const box = div().id("mc-chart").relative().w_full().h(CHART_H).rounded(8).bg(ink(t, 0.025)).overflow_hidden();
   for (const v of [25, 50, 75]) box.child(div().absolute().left(0).w_full().top(yOf(v, CHART_H)).h(1).bg(ink(t, 0.07)));
-  box.child(div().absolute().left(0).w_full().top(yOf(90, CHART_H)).h(1).border_t(1).border_dashed().border_color(alpha(t.ansi1, 0.6)));
+  box.child(div().absolute().left(0).w_full().top(yOf(90, CHART_H)).h(1).bg(alpha(t.ansi1, 0.5)));
   box.child(h_flex().absolute().left(0).top(0).w_full().h(CHART_H).children(cols));
   const legend = h_flex().flex_wrap().gap_x(12).gap_y(4).items_center().text_size(11).text_color(t.muted)
     .children(series.map((s) => h_flex().gap(5).items_center()
       .child(div().w(10).h(3).rounded(2).bg(seriesColor(t, s.key)))
       .child(div().child(s.label(T)))))
-    .child(h_flex().gap(5).items_center().child(div().w(10).h(0).border_t(2).border_dashed().border_color(alpha(t.ansi1, 0.7))).child(div().child(T.chartWarn)));
+    .child(h_flex().gap(5).items_center().child(div().w(10).h(2).rounded(1).bg(alpha(t.ansi1, 0.6))).child(div().child(T.chartWarn)));
   return v_flex().gap(6)
     .child(box)
     .child(h_flex().gap(8).items_center().flex_wrap().text_size(11).text_color(t.muted)
