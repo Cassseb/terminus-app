@@ -4,9 +4,12 @@
 // É o PendingCard.tsx do Terminus em Electron, com as mesmas respostas: os objetos que ele manda
 // saem de card-answer.js, que roda no Node para o teste.
 //
-// FICAM PARA DEPOIS (não estão nesta versão): anexos e imagem colada (Attach.tsx), "Levar ao
-// líder" (LeaderDecides), rascunhos guardados entre aberturas (drafts.ts), o copiar, a nota do
-// Maestro (AssistNote), "Ir ao terminal" e o pager/esconder entre vários cartões.
+// FICAM PARA DEPOIS (não estão nesta versão): anexos e imagem colada (Attach.tsx), rascunhos
+// guardados entre aberturas (drafts.ts), o copiar, a nota do Maestro (AssistNote), "Ir ao
+// terminal" e o pager/esconder entre vários cartões.
+//
+// "Levar ao líder" (o LeaderDecides, pacote G5): na pergunta de um membro de grupo com o líder no
+// ar, a linha "membro do grupo X: quem decide é o líder" e o botão, de view/leader-requests.js.
 //
 // Estado: o cartão é uma função chamada pelo render da coluna das sessões, e as caixas de texto
 // (InputState) não podem nascer dentro do render. Então o estado de cada sessão fica aqui no
@@ -17,6 +20,7 @@ import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { settings } from "herdr";
 import { T } from "../texts.js";
 import * as A from "./card-answer.js";
+import { toLeaderLine } from "./leader-requests.js";
 
 // ── O estado de cada sessão ────────────────────────────────────────────────
 const states = new Map(); // id da sessão → estado
@@ -552,6 +556,16 @@ function heldNote(ctx) {
   return div().text_size(11).text_color(ctx.t.muted).child(`${T.card.heldHead} · ${what}${ctx.s.state === "busy" ? T.card.heldBusy : ""}`);
 }
 
+// "membro do grupo X: quem decide é o líder" com "Levar ao líder" (G5). Se quebrar, o cartão segue sem ela.
+function leaderNote(ctx, actions) {
+  try {
+    return toLeaderLine(ctx.t, ctx.s, ctx.snap, actions);
+  } catch (e) {
+    console.log(`terminus: "levar ao líder" de ${ctx.s.id} falhou: ${e?.message ?? e}`);
+    return null;
+  }
+}
+
 function footer(ctx) {
   const { t, st } = ctx;
   if (ctx.elsewhere) return div().text_size(11).text_color(t.ansi3).child(T.card.elsewhere);
@@ -597,6 +611,7 @@ export function pendingCard(t, s, snap, actions) {
       });
     },
   };
+  const leader = leaderNote(ctx, actions);
   return v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border)
     // apontar o mouse no cartão faz nascer as caixas de texto (não dá para nascerem no render)
     .on_hover((hovered, cx) => {
@@ -605,6 +620,7 @@ export function pendingCard(t, s, snap, actions) {
       for (const [name, make] of st.makers) if (!st.inputs.has(name)) make(cx, false);
     })
     .when(heldNote(ctx), (e) => e.child(heldNote(ctx)))
+    .when(Boolean(leader), (e) => e.child(leader))
     .child(body(ctx))
     .when(footer(ctx), (e) => e.child(footer(ctx)));
 }
