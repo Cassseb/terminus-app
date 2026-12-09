@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTerm, plan, textKeys, keyName } from '../defaults/mods/terminus/term.js';
 
-test('um texto vira teclas: espaço por nome, maiúscula com shift, acento e sinal como são', () => {
-  assert.deepEqual(textKeys('Olá, é?'), ['shift+o', 'l', 'á', ',', 'space', 'é', '?']);
-  assert.deepEqual(textKeys('1) Sim · 2) a)'), ['1', ')', 'space', 'shift+s', 'i', 'm', 'space', '·', 'space', '2', ')', 'space', 'a', ')']);
+test('um texto vira teclas: espaço por nome; maiúscula, acento e sinal como são', () => {
+  assert.deepEqual(textKeys('Olá, é?'), ['O', 'l', 'á', ',', 'space', 'é', '?']);
+  assert.deepEqual(textKeys('1) Sim · 2) a)'), ['1', ')', 'space', 'S', 'i', 'm', 'space', '·', 'space', '2', ')', 'space', 'a', ')']);
   assert.deepEqual(textKeys('a\nb'), ['a', 'b']);
   assert.equal(keyName('ctrl-s'), 'ctrl+s');
   assert.equal(keyName('shifttab'), 'shift+tab');
@@ -81,7 +81,7 @@ test('digitar: as teclas vão ao núcleo depois de --, e o erro dele volta para 
   assert.deepEqual(await term.type('t1', [{ text: '3', wait: 900 }, { text: 'Ok', wait: 300 }, { key: 'enter' }], sleep), { ok: true });
   assert.deepEqual(calls, [
     ['keys', 't1', '--', '3'],
-    ['keys', 't1', '--', 'shift+o', 'k'],
+    ['keys', 't1', '--', 'O', 'k'],
     ['keys', 't1', '--', 'enter'],
   ]);
   assert.deepEqual(waits, [900, 300]);

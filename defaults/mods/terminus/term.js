@@ -14,12 +14,15 @@
 const KEY = { 'ctrl-s': 'ctrl+s', shifttab: 'shift+tab', 'shift-tab': 'shift+tab' };
 export const keyName = (k) => KEY[k] ?? k;
 
-/** Um texto, tecla a tecla: o núcleo digita um caractere sozinho como ele é (ç, ?, —). */
+/**
+ * Um texto, tecla a tecla: o núcleo digita um caractere sozinho como ele é (ç, ?, A, —). A
+ * maiúscula vai como ela mesma, não como Shift+letra: no teclado kitty, Shift+letra vira uma
+ * sequência de escape.
+ */
 export function textKeys(text) {
   const out = [];
   for (const c of String(text ?? '')) {
     if (c === ' ') out.push('space');
-    else if (c >= 'A' && c <= 'Z') out.push(`shift+${c.toLowerCase()}`);
     else if (c === '\r' || c === '\n' || c === '\t') continue; // as respostas já chegam numa linha
     else out.push(c);
   }
