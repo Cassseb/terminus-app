@@ -98,8 +98,10 @@ jobs:
         with:
           path: *cache-paths
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      # One upstream benchmark asserts nanoseconds per call: on a shared runner
+      # it swings (a stage once took "-307 ns") and fails at random. Skipped here.
       - name: Tests (upstream's, unchanged)
-        run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT -- --test-threads 4
+        run: cargo test --locked -p herdr-app -p herdr-shell --features herdr-app/upstream-names $NO_OPT -- --test-threads 4 --skip tests::benchmark::one_recorded_call_is_priced_stage_by_stage
       # Same packages as upstream's tests, so only herdr-app builds again (with
       # our names), the program included: the smoke test below runs it.
       - name: Tests (Terminus names)
@@ -114,7 +116,8 @@ jobs:
           node-version: 22
       - name: Terminus panel engine (node)
         if: ${{ !cancelled() }}
-        run: node --test terminus-tests/*.test.mjs
+        # Ours, and the Electron app's own tests run against the copies in lib/.
+        run: node --test terminus-tests/*.test.mjs terminus-tests/electron/*.test.mjs
       - name: Smoke test (the build people use)
         if: ${{ !cancelled() }}
         run: |
