@@ -2,6 +2,8 @@
 //
 //   node prova-s6a.mjs baixa   o pacote do Windows do ramo (o rascunho ci-windows-<ramo>) em <prova>/app
 //   node prova-s6a.mjs prova   as conferências; imprime um JSON com cada uma e se passou
+//   node prova-s6a.mjs r1      o mesmo terminus-agent no canal do app novo (o R1), com a janela da prova
+//                              do R1 aberta (terminus-tests/e2e/r1/prova-r1.mjs monta|abre … fecha)
 //
 // O que se prova: o terminus-agent.exe do pacote falando o protocolo do correio com o servidor
 // de verdade do Terminus em Electron (o createRelayHost do relay-host.mjs, importado do znotch
@@ -36,9 +38,9 @@ function cleanEnv(extra = {}) {
   for (const k of Object.keys(env)) if (/^(claude|terminus_|znotch_)/i.test(k)) delete env[k];
   return { ...env, ...extra };
 }
-function run(file, args, { env = cleanEnv(), timeout = 60_000, input } = {}) {
+function run(file, args, { env = cleanEnv(), timeout = 60_000, input, cwd } = {}) {
   return new Promise((resolve) => {
-    const c = execFile(file, args, { env, timeout, windowsHide: true, maxBuffer: 32 << 20 }, (err, stdout, stderr) =>
+    const c = execFile(file, args, { env, timeout, cwd, windowsHide: true, maxBuffer: 32 << 20 }, (err, stdout, stderr) =>
       resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout), stderr: String(stderr) }));
     if (input != null) c.stdin.end(input);
   });
@@ -58,7 +60,8 @@ async function baixa() {
   if (r.code) throw new Error(`gh release download ${tag}: ${r.stderr}`);
   fs.rmSync(`${PROVA}/app`, { recursive: true, force: true });
   fs.mkdirSync(`${PROVA}/app`, { recursive: true });
-  const t = await run('tar', ['-xzf', `${PROVA}/pacote/terminus-windows-x86_64.tar.gz`, '-C', `${PROVA}/app`], { env: process.env });
+  // caminhos relativos: o tar do Git lê "C:" como um host remoto
+  const t = await run('tar', ['-xzf', 'pacote/terminus-windows-x86_64.tar.gz', '-C', 'app'], { env: process.env, cwd: PROVA });
   if (t.code) throw new Error(`tar: ${t.stderr}`);
   const notes = await run('gh', ['release', 'view', tag, '-R', 'Cassseb/terminus-app', '--json', 'name,targetCommitish'], { env: process.env });
   console.log(JSON.stringify({ baixado: `${PROVA}/app/terminus`, release: notes.stdout.trim(), agent: fs.existsSync(AGENT) }, null, 2));
@@ -257,10 +260,45 @@ async function prova() {
   process.exit(ok === checks.length ? 0 : 1);
 }
 
+/**
+ * O canal do app novo (o R1): com a janela da prova do R1 aberta pelo terminus-tests/e2e/r1/prova-r1.mjs
+ * (monta, abre; PROVA=<PROVA_R1>, TERMINUS_EXE = o terminus.exe do mesmo pacote), o terminus-agent pede
+ * terminus_peers no canal dela e o mod de teste do R1 responde. Depois, `prova-r1.mjs fecha`.
+ */
+async function r1() {
+  const PROVA_R1 = (process.env.PROVA_R1 || 'C:/Users/ana/terminus-herdr/prova-s6a-r1').replace(/\\/g, '/');
+  const CANAL_R1 = '\\\\.\\pipe\\terminus-relay-prova-r1';
+  const LOG = `${PROVA_R1}/log/r1.log`;
+  const checks = [];
+  const check = (name, ok, detail) => checks.push({ name, ok: !!ok, ...(ok ? {} : { detail }) });
+  const p = spawn(AGENT, ['mcp'], { env: cleanEnv({ TERMINUS_RELAY: CANAL_R1 }), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let out = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', (d) => (out += d));
+  p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'terminus_peers', arguments: { acento: 'ação' } } })}\n`);
+  for (let i = 0; i < 200 && !out.includes('\n'); i++) await sleep(100);
+  p.stdin.end();
+  let r = null;
+  try {
+    r = JSON.parse(out.split('\n')[0]);
+  } catch {}
+  check('o terminus-agent fala com o canal do app novo (R1): terminus_peers', r?.result?.content?.[0]?.text === 'R1 respondeu a terminus_peers' && r.result.isError === false, out);
+  await sleep(1000);
+  let pedido = null;
+  try {
+    pedido = fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.ev === 'pedido' && x.op === 'terminus_peers').at(-1);
+  } catch {}
+  check('o app novo viu o pedido vir do terminus-agent (o pid dito pelo sistema)', pedido?.pid === p.pid, { pedido, agent: p.pid });
+  const ok = checks.filter((c) => c.ok).length;
+  console.log(JSON.stringify({ agent: AGENT, canal: CANAL_R1, ok, falhou: checks.length - ok, checks }, null, 2));
+  process.exit(ok === checks.length ? 0 : 1);
+}
+
 const cmd = process.argv[2];
 if (cmd === 'baixa') await baixa();
 else if (cmd === 'prova') await prova();
+else if (cmd === 'r1') await r1();
 else {
-  console.error('uso: node prova-s6a.mjs baixa|prova');
+  console.error('uso: node prova-s6a.mjs baixa|prova|r1');
   process.exit(2);
 }
