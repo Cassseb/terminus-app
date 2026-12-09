@@ -4,9 +4,14 @@
 // É o PendingCard.tsx do Terminus em Electron, com as mesmas respostas: os objetos que ele manda
 // saem de card-answer.js, que roda no Node para o teste.
 //
-// FICAM PARA DEPOIS (não estão nesta versão): anexos e imagem colada (Attach.tsx), rascunhos
-// guardados entre aberturas (drafts.ts), o copiar, a nota do Maestro (AssistNote), "Ir ao
-// terminal" e o pager/esconder entre vários cartões.
+// Anexos (pacote T3, o Attach.tsx do Electron): toda caixa de texto do cartão tem o clipe, o "Colar
+// imagem" (e o Ctrl+V), a fileira de anexos com a miniatura e ×, e a prévia grande; arrastar arquivos para
+// a caixa também anexa. O valor da caixa (st.text[nome]) é o de verdade — o texto com os caminhos no fim,
+// como o Electron monta — e é ele que vai ao terminal; a caixa de texto mostra só o que se escreveu.
+// As peças e o controlador estão em attach.js (e attach-calc.js, puro, com testes).
+//
+// FICAM PARA DEPOIS (não estão nesta versão): rascunhos guardados entre aberturas (drafts.ts), o
+// copiar, a nota do Maestro (AssistNote), "Ir ao terminal" e o pager/esconder entre vários cartões.
 //
 // "Levar ao líder" (o LeaderDecides, pacote G5): na pergunta de um membro de grupo com o líder no
 // ar, a linha "membro do grupo X: quem decide é o líder" e o botão, de view/leader-requests.js.
@@ -21,6 +26,10 @@ import { settings } from "herdr";
 import { T } from "../texts.js";
 import * as A from "./card-answer.js";
 import { toLeaderLine } from "./leader-requests.js";
+import { attachOf, bindAttach, attachButtons, attachRow, attachDrop } from "./attach.js";
+
+/** A largura que a fileira de anexos supõe (a coluna lateral é de 404 px, menos o respiro do cartão): errar para menos só deixa folga. */
+const ATTACH_WIDTH = 340;
 
 // ── O estado de cada sessão ────────────────────────────────────────────────
 const states = new Map(); // id da sessão → estado
@@ -48,7 +57,8 @@ function reset(st, key) {
   bury(st);
   st.key = key;
   st.status = { kind: "idle" };
-  st.text = {}; // o texto de cada caixa, pelo nome
+  st.text = {}; // o texto de cada caixa (com os caminhos dos anexos no fim), pelo nome
+  st.att = {}; // os anexos de cada caixa (attach.js)
   st.checks = null; // pergunta da tela, múltipla escolha
   st.picked = null; // perguntas do transcript: a resposta de cada uma
   st.mchecks = new Set(); // reply de uma pergunta só, múltipla escolha
@@ -151,16 +161,15 @@ function said(ctx, text, name = "said") {
  */
 function field(ctx, name, placeholder, onSubmit) {
   const { t, st } = ctx;
+  const att = ctx.attach(name);
   st.submits.set(name, onSubmit);
   const make = (cx, focus) => {
     sweep();
     let input = st.inputs.get(name);
     if (!input) {
-      input = InputState.new({ placeholder, value: st.text[name] ?? "" });
-      input.on("change", (_e, cx) => {
-        st.text[name] = input.value();
-        cx.notify();
-      });
+      input = InputState.new({ placeholder, value: att.shown() });
+      // o que se digita (sem os caminhos dos anexos) e o Ctrl+V de uma imagem
+      bindAttach(att, input);
       input.on("submit", (_e, cx) => st.submits.get(name)?.(cx));
       st.inputs.set(name, input);
       cx.notify();
@@ -176,14 +185,31 @@ function field(ctx, name, placeholder, onSubmit) {
   if (input) {
     return Input.new(input).flex_1().min_w(0).h(30).px(8).rounded(6).border_1().border_color(t.input).bg(t.background).text_size(12).text_color(t.foreground);
   }
-  const shown = st.text[name];
+  const shown = att.shown();
   return h_flex().id(`c-${ctx.sid}-f-${name}`).flex_1().min_w(0).h(30).px(8).items_center().rounded(6).border_1().border_color(t.input).bg(t.background)
     .text_size(12).text_color(shown ? t.foreground : t.dim).cursor_pointer()
     .on_click((_e, cx) => make(cx, true))
     .child(div().min_w(0).truncate().child(shown || placeholder));
 }
 
-/** A caixa com o botão de enviar ao lado. `onSend(texto, cx)` só roda com texto. */
+/**
+ * A caixa de texto com os anexos: a caixa, o clipe e o "Colar imagem" ao lado (e o que mais vier em
+ * `after`), e embaixo a fileira de anexos e a prévia (altura 0 sem anexo: por isso a coluna não tem gap).
+ * Soltar arquivos na linha da caixa anexa.
+ */
+function attachedField(ctx, name, placeholder, onSubmit, after = null) {
+  const att = ctx.attach(name);
+  const data = { att, id: `att-${ctx.sid}-${name}`, disabled: !ctx.live };
+  const opts = { compact: true, width: ATTACH_WIDTH };
+  return v_flex().w_full()
+    .child(attachDrop(h_flex().gap(6).items_center()
+      .child(field(ctx, name, placeholder, onSubmit))
+      .child(attachButtons(ctx.t, data, null, opts))
+      .when(Boolean(after), (e) => e.child(after)), att))
+    .child(attachRow(ctx.t, data, null, opts));
+}
+
+/** A caixa com o botão de enviar ao lado. `onSend(texto, cx)` só roda com texto (ou só anexo). */
 function textRow(ctx, name, placeholder, onSend, label = T.card.send) {
   if (!ctx.interactive) return null;
   const submit = (cx) => {
@@ -191,9 +217,7 @@ function textRow(ctx, name, placeholder, onSend, label = T.card.send) {
     if (v && ctx.live) onSend(v, cx);
   };
   const hint = `${placeholder} (${T.card.enterSends})`;
-  return h_flex().gap(6).items_center()
-    .child(field(ctx, name, hint, submit))
-    .child(button(ctx, `${name}-go`, label, submit, { disabled: !(ctx.st.text[name] ?? "").trim() }));
+  return attachedField(ctx, name, hint, submit, button(ctx, `${name}-go`, label, submit, { disabled: !(ctx.st.text[name] ?? "").trim() }));
 }
 
 const chip = (ctx, text, color) =>
@@ -488,8 +512,10 @@ function multiReply(ctx, r, intro, outro) {
   const name = (i) => `r${i}`;
   const answers = qs.map((_, i) => st.text[name(i)] ?? "");
   const filled = answers.filter((a) => a.trim()).length;
+  // a resposta de cada pergunta é o texto com os caminhos dos anexos no fim; as opções marcadas só mexem no texto
+  const shownOf = (i) => ctx.attach(name(i)).shown();
   const setAnswer = (i, v, cx) => {
-    st.text[name(i)] = v;
+    ctx.attach(name(i)).type(v);
     st.inputs.get(name(i))?.set_value(v);
     cx.notify();
   };
@@ -500,7 +526,7 @@ function multiReply(ctx, r, intro, outro) {
   const block = (q, i) => {
     const n = q.n ?? i + 1;
     const opts = q.options.map((o) => ({ label: o.label, description: o.detail }));
-    const cur = answers[i];
+    const cur = shownOf(i);
     return v_flex().gap(6).p(8).rounded(6).border_1().border_color(t.border)
       .child(h_flex().gap(8).items_start()
         .child(div().flex_none().text_size(12).font_semibold().text_color(t.accent).child(String(n)))
@@ -516,7 +542,7 @@ function multiReply(ctx, r, intro, outro) {
         button(ctx, `y${i}`, T.card.yes, (cx) => setAnswer(i, T.card.yes, cx), { primary: cur === T.card.yes }),
         button(ctx, `n${i}`, T.card.no, (cx) => setAnswer(i, T.card.no, cx), { primary: cur === T.card.no }))))
       // aqui o botão é o de baixo, que manda tudo; o Enter da caixa também
-      .when(ctx.interactive, (e) => e.child(h_flex().gap(6).items_center().child(field(ctx, name(i), `${T.card.typeAnswerOf(n)} (${T.card.enterSends})`, sendAll))));
+      .when(ctx.interactive, (e) => e.child(attachedField(ctx, name(i), `${T.card.typeAnswerOf(n)} (${T.card.enterSends})`, sendAll)));
   };
   return v_flex().gap(8)
     .when(intro, (e) => e.child(intro))
@@ -588,6 +614,8 @@ export function pendingCard(t, s, snap, actions) {
   const busy = st.status.kind === "sending" || st.status.kind === "done";
   const ctx = {
     t, s, p, snap, st, sid: s.id, elsewhere, interactive,
+    // os anexos de uma caixa pelo nome; o valor dela é st.text[nome] (o texto com os caminhos no fim)
+    attach: (name) => attachOf(st, name, { get: () => st.text[name] ?? "", set: (v) => { st.text[name] = v; } }),
     // pode clicar agora: enquanto envia (ou depois de respondida) os botões ficam apagados
     live: interactive && !busy,
     send(cx, answer) {

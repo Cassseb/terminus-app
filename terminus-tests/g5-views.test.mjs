@@ -40,8 +40,11 @@ const h = () => globalThis.__g5herdr ?? {};
 export const pickFolder = (...a) => h().pickFolder(...a);
 export const settings = () => ({});
 export const theme = () => ({});
+export const appHome = () => 'C:\\Users\\ana\\.config\\herdr-app';
+export const pickFiles = () => Promise.resolve(null);
 `;
-const MODS = { 'gpui-kit': GPUI, 'gpui-base': GPUI, herdr: HERDR };
+const TERMINUS = `export const readTail = () => null;`;
+const MODS = { 'gpui-kit': GPUI, 'gpui-base': GPUI, herdr: HERDR, terminus: TERMINUS };
 const HOOKS = `
 const mods = ${JSON.stringify(MODS)};
 export async function resolve(specifier, context, next) {
