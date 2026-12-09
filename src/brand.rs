@@ -37,6 +37,13 @@ pub const CORE_PREFIX: &str = pick("tm ", "hc ");
 /// Where releases live: app/latest.json, core/latest.json and the installers.
 pub const RELEASES: &str = pick(names::RELEASES, "https://releases.herdr.dev");
 
+/// The icon on the setup screen (assets/terminus/ has all of Terminus's icons).
+pub const SETUP_ICON: &[u8] = if upstream_names() {
+    include_bytes!("../assets/icons/herdr-ui-icon-clean.png")
+} else {
+    include_bytes!("../assets/terminus/terminus.png")
+};
+
 /// Herdr's telemetry and feedback servers: empty in Terminus, which sends nothing.
 pub const fn herdr_only(url: &'static str) -> &'static str {
     pick("", url)
@@ -120,6 +127,10 @@ mod tests {
         assert!(!welcome.contains("this.comingFrom"), "the Herdr 1 migration box is gone");
         assert!(file("settings/main.js").contains("Terminus never sends usage data."));
         assert!(file("toast/main.js").contains("run tm machine login"));
+        // Herdr's picture, under its own name, is Terminus's logo.
+        let logo = crate::mods::FRAME_MODS.iter().find(|(p, _)| *p == "welcome/herdr.png").unwrap().1;
+        assert_eq!(logo, include_bytes!("../assets/terminus/terminus-logo.png"));
+        assert_eq!(SETUP_ICON, include_bytes!("../assets/terminus/terminus.png"));
         for (name, bytes) in crate::mods::FRAME_MODS.iter().chain(crate::mods::DEFAULT_MODS) {
             if name.ends_with(".js") {
                 let js = String::from_utf8_lossy(bytes);
