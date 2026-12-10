@@ -28,8 +28,8 @@
 // pela lista de pipes, que ele está lá antes e depois. A pergunta "o terminus_peers de uma sessão do dono continua
 // respondido pelo Electron?" o dono faz à mão, numa sessão dele, com o espelho rodando.
 //
-// Variáveis: PROVA (padrão C:/Users/ana/terminus-herdr/prova-g3), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe),
-// TM (padrão C:/Users/ana/terminus-herdr/prova3/core/tm.exe), TERMINUS_E2E_CLAUDE (o claude.exe; padrão
+// Variáveis: PROVA (padrão ~/terminus-herdr/prova-g3), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe),
+// TM (padrão ~/terminus-herdr/prova3/core/tm.exe), TERMINUS_E2E_CLAUDE (o claude.exe; padrão
 // %USERPROFILE%/.local/bin/claude.exe), PROVA_X0 (de onde vêm o settings.json e o shared.json da casa).
 //
 // Custo: 2 sessões Haiku curtas; cada uma é fechada no `fecha`. Anote o custo de cada rodada (o `/cost` delas, ou a
@@ -42,10 +42,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const PROVA = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-g3').replace(/\\/g, '/');
+const PROVA = (process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-g3').replace(/\\/g, '/');
 const EXE = process.env.TERMINUS_EXE || `${PROVA}/app/terminus/terminus.exe`;
-const TM = process.env.TM || 'C:/Users/ana/terminus-herdr/prova3/core/tm.exe';
-const PROVA_X0 = (process.env.PROVA_X0 || 'C:/Users/ana/terminus-herdr/prova-x0').replace(/\\/g, '/');
+const TM = process.env.TM || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova3/core/tm.exe';
+const PROVA_X0 = (process.env.PROVA_X0 || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0').replace(/\\/g, '/');
 const CLAUDE = process.env.TERMINUS_E2E_CLAUDE || `${process.env.USERPROFILE}/.local/bin/claude.exe`;
 const FIXTURE = path.join(aqui, '..', '..', 'fixtures', 'mcp-server.cjs');
 // o node de verdade (o do fnm é um atalho numa pasta temporária, que some com o shell)

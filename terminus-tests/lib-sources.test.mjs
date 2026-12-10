@@ -3,7 +3,7 @@
 //    SOURCES.json registra; ninguém mexe nela à mão (o caminho é electron-sync.mjs --write);
 //  - nenhum módulo de lib/ importa node:*, fs, path… (o QuickJS do app não tem Node);
 //  - todo import relativo de lib/ aponta para um arquivo que existe;
-//  - onde o Electron existe (C:\Users\ana\znotch, ou TERMINUS_ELECTRON_SRC): o sha256 de cada original
+//  - onde o Electron existe (~/znotch, ou TERMINUS_ELECTRON_SRC): o sha256 de cada original
 //    bate com o do SOURCES.json, e a cópia é o que o recopiador faz do original. Se o Electron mudou, o
 //    teste AVISA (diagnóstico "o Electron mudou…", com o que rodar); com TERMINUS_ELECTRON_STRICT=1
 //    o aviso vira falha.

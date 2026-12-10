@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { tmpDir, fakeSvc, fakeIo, modes, pathsFor, sess, withAutomation, sha } from './g5-fakes.mjs';
 import {
@@ -16,7 +17,8 @@ import {
 import { PROPOSAL_GUIDE } from '../defaults/mods/terminus/lib/assistant-acts.js';
 import { T } from '../defaults/mods/terminus/texts/maestro.js';
 
-const ELECTRON = 'C:\\Users\\ana\\znotch\\src\\main\\assistant.mjs';
+// o Terminus em Electron na pasta pessoal de quem roda (TERMINUS_ELECTRON_SRC muda o lugar)
+const ELECTRON = path.join(process.env.TERMINUS_ELECTRON_SRC || path.join(os.homedir(), 'znotch'), 'src', 'main', 'assistant.mjs');
 // a caixa do prompt do Claude Code (as telas dos testes do Electron, actions.test.mjs)
 const SEP = '─'.repeat(60);
 const idle = (input) => ['  ▝▝ ▝▝    ~\\work', SEP, `❯ ${input}`, SEP, '  ⏵⏵ auto mode on (shift+tab to cycle)'];

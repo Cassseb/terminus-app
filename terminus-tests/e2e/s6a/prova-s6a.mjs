@@ -14,8 +14,8 @@
 //
 // O canal do Electron (terminus-relay-<usuário>) nunca é aberto: só se confere, pela lista de pipes,
 // que ele está lá antes e depois. Os arquivos do Electron e do ~/.claude só são lidos (o sha256).
-// Variáveis: PROVA (padrão C:/Users/ana/terminus-herdr/prova-s6a), AGENT (padrão
-// <prova>/app/terminus/terminus-agent.exe), ZNOTCH (padrão C:/Users/ana/znotch), RAMO (padrão s6).
+// Variáveis: PROVA (padrão ~/terminus-herdr/prova-s6a), AGENT (padrão
+// <prova>/app/terminus/terminus-agent.exe), ZNOTCH (padrão ~/znotch), RAMO (padrão s6).
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -23,9 +23,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const PROVA = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-s6a').replace(/\\/g, '/');
+const PROVA = (process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-s6a').replace(/\\/g, '/');
 const AGENT = process.env.AGENT || `${PROVA}/app/terminus/terminus-agent.exe`;
-const ZNOTCH = process.env.ZNOTCH || 'C:/Users/ana/znotch';
+const ZNOTCH = process.env.ZNOTCH || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/znotch';
 const RAMO = process.env.RAMO || 's6';
 const CANAL = '\\\\.\\pipe\\terminus-relay-prova-s6a';
 const NINGUEM = '\\\\.\\pipe\\terminus-relay-prova-s6a-ninguem';
@@ -266,7 +266,7 @@ async function prova() {
  * terminus_peers no canal dela e o mod de teste do R1 responde. Depois, `prova-r1.mjs fecha`.
  */
 async function r1() {
-  const PROVA_R1 = (process.env.PROVA_R1 || 'C:/Users/ana/terminus-herdr/prova-s6a-r1').replace(/\\/g, '/');
+  const PROVA_R1 = (process.env.PROVA_R1 || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-s6a-r1').replace(/\\/g, '/');
   const CANAL_R1 = '\\\\.\\pipe\\terminus-relay-prova-r1';
   const LOG = `${PROVA_R1}/log/r1.log`;
   const checks = [];

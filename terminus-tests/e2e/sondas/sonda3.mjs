@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PROVA, cleanEnv, readLog, out, sleep, tm, run, waitFor } from './comum.mjs';
 
-const WIN = process.env.TERMINUS_WIN || 'C:/Users/ana/znotch/bin/terminus-win.exe';
+const WIN = process.env.TERMINUS_WIN || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/znotch/bin/terminus-win.exe';
 const CLAUDE = process.env.TERMINUS_E2E_CLAUDE || `${os.homedir()}/.local/bin/claude.exe`;
 const sid = crypto.randomUUID();
 const dados = (process.env.TERMINUS_DATA_DIR || `${PROVA}/dados`).replace(/\\/g, '/');

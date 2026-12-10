@@ -12,9 +12,10 @@
 //                                                    nosso: depois de reler a mudança do Electron e
 //                                                    ajustar à mão, grava o sha256 novo dele
 //
-// O Electron nunca é gravado: só lido (C:\Users\ana\znotch, ou TERMINUS_ELECTRON_SRC).
+// O Electron nunca é gravado: só lido (~/znotch, ou TERMINUS_ELECTRON_SRC).
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,7 +36,9 @@ export function readManifest() {
 
 /** A raiz do Electron, se existir nesta máquina (senão null: a CI, outro PC). */
 export function electronRoot(manifest) {
-  const root = process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root;
+  // `~/znotch` no SOURCES.json: a pasta pessoal de quem roda (o repositório não guarda o usuário de ninguém)
+  const raw = process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root;
+  const root = typeof raw === 'string' && raw.startsWith('~') ? path.join(os.homedir(), raw.slice(1)) : raw;
   return root && fs.existsSync(path.join(root, 'src')) ? root : null;
 }
 

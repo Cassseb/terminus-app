@@ -9,8 +9,8 @@
 //
 // O canal é só o da prova (\\.\pipe\terminus-relay-prova-r1). O do Electron (terminus-relay-<usuário>) nunca é
 // aberto: só se confere, pela lista de pipes (sem conectar), que ele está lá antes e depois.
-// Variáveis: PROVA (padrão C:/Users/ana/terminus-herdr/prova-r1), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe),
-// TM (padrão C:/Users/ana/terminus-herdr/prova3/core/tm.exe), ELECTRON_RELAY_SERVER (o mcp-server.cjs do Electron).
+// Variáveis: PROVA (padrão ~/terminus-herdr/prova-r1), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe),
+// TM (padrão ~/terminus-herdr/prova3/core/tm.exe), ELECTRON_RELAY_SERVER (o mcp-server.cjs do Electron).
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,10 +20,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const PROVA = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-r1').replace(/\\/g, '/');
+const PROVA = (process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-r1').replace(/\\/g, '/');
 const EXE = process.env.TERMINUS_EXE || `${PROVA}/app/terminus/terminus.exe`;
-const TM = process.env.TM || 'C:/Users/ana/terminus-herdr/prova3/core/tm.exe';
-const RELAY_SERVER = process.env.ELECTRON_RELAY_SERVER || 'C:/Users/ana/znotch/src/relay/mcp-server.cjs';
+const TM = process.env.TM || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova3/core/tm.exe';
+const RELAY_SERVER = process.env.ELECTRON_RELAY_SERVER || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/znotch/src/relay/mcp-server.cjs';
 const SESSION = 'prova-r1';
 const CANAL = '\\\\.\\pipe\\terminus-relay-prova-r1';
 const OCUPADO = '\\\\.\\pipe\\terminus-relay-prova-r1-ocupado';

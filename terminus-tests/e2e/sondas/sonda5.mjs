@@ -15,7 +15,7 @@ if (!a || !b) { console.error('preciso de dois espaços: um à vista (A) e outro
 res.antes = { aVisivel: a.name, b: b.name, abaAtivaDeA: a.tabs.find((t) => t.active)?.id };
 
 // 1. tab.new no espaço B, sem foco
-const r1 = await doCmd('tab.new', { space: b.id, argv: PS, name: 'sonda5-a', folder: `${process.env.PROVA ?? 'C:/Users/ana/terminus-herdr/prova-x0'}/trabalho`, focus: false });
+const r1 = await doCmd('tab.new', { space: b.id, argv: PS, name: 'sonda5-a', folder: `${process.env.PROVA ?? (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0'}/trabalho`, focus: false });
 await sleep(2500);
 sp = await world();
 const novo = where(sp, (t) => t.id === r1.json?.tab);
@@ -24,7 +24,7 @@ res.formatoDosIds = { space: /^sp[0-9a-f]{32}$/.test(b.id), tab: /^tb[0-9a-f]{32
 
 // 2. tm run --keep com os rótulos, com um id de aba novo no formato do app (tb + 32 hex)
 const novoId = 'tb' + crypto.randomBytes(16).toString('hex');
-const t2 = await tm(['run', '--json', '--bg', '--keep', '--no-parent', '--cwd', `${process.env.PROVA ?? 'C:/Users/ana/terminus-herdr/prova-x0'}/trabalho`, '--label', `herdr.space=${b.id}`, '--label', `herdr.tab=${novoId}`, '--', ...PS]);
+const t2 = await tm(['run', '--json', '--bg', '--keep', '--no-parent', '--cwd', `${process.env.PROVA ?? (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0'}/trabalho`, '--label', `herdr.space=${b.id}`, '--label', `herdr.tab=${novoId}`, '--', ...PS]);
 res.tmRun = { code: t2.code, saida: t2.stdout.trim().slice(0, 200), stderr: t2.stderr.trim().slice(0, 200), idPedido: novoId };
 const t0 = Date.now();
 const adotou = await waitFor(async () => where(await world(), (t) => t.id === novoId), 12_000, 500);
