@@ -1,4 +1,4 @@
-// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/agents/sessions.mjs, c2601d8), sem mudar a lógica.
+// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/agents/sessions.mjs, 915b00b), sem mudar a lógica.
 // Só os imports apontam para .js.
 // A origem e o sha256 do original estão em lib/SOURCES.json; mexer aqui quebra terminus-tests/lib-sources.test.mjs.
 // As sessões do Codex e do OpenCode no mesmo formato das do Claude Code (o

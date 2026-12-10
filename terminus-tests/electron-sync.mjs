@@ -150,12 +150,17 @@ function testHeader(entry, manifest) {
   return lines.join('\n');
 }
 
+// O usuário da máquina de quem recopia (o nome da pasta pessoal) nunca vai para o repositório: onde os
+// dados de exemplo do Electron o trazem (um caminho, um nome de sessão), ele vira "ana".
+const ME = path.basename(os.homedir());
+export const scrubUser = (text) => (ME.length >= 4 ? text.split(ME).join('ana') : text);
+
 /** A cópia de um módulo de lib/, a partir do original (kind "file" ou "functions"). */
 export function buildLib(entry, original, manifest) {
   const label = entry.from;
   if (entry.kind === 'file') {
     const body = rewriteLibImports(applyPatches(norm(original), entry.patches, label));
-    return `${libHeader(entry, manifest)}\n${body}`;
+    return scrubUser(`${libHeader(entry, manifest)}\n${body}`);
   }
   if (entry.kind === 'functions') {
     const blocks = entry.functions.map((name) => {
@@ -163,7 +168,7 @@ export function buildLib(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: a função ${name} não está mais no original`);
       return t;
     });
-    return `${libHeader(entry, manifest)}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`;
+    return scrubUser(`${libHeader(entry, manifest)}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -173,7 +178,7 @@ export function buildTest(entry, original, manifest) {
   const label = entry.from;
   if (entry.kind === 'file') {
     const body = rewriteTestImports(applyPatches(norm(original), entry.patches, label));
-    return `${testHeader(entry, manifest)}\n${body}`;
+    return scrubUser(`${testHeader(entry, manifest)}\n${body}`);
   }
   if (entry.kind === 'tests') {
     const blocks = entry.only.map((title) => {
@@ -181,7 +186,7 @@ export function buildTest(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: o teste "${title}" não está mais no original`);
       return t;
     });
-    return `${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`;
+    return scrubUser(`${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }

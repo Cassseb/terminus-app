@@ -1,4 +1,4 @@
-// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/shared/assistant-acts.test.mjs, c2601d8), sem mudar,
+// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/shared/assistant-acts.test.mjs, 915b00b), sem mudar,
 // rodando contra as cópias em defaults/mods/terminus/lib.
 import test from 'node:test';
 import assert from 'node:assert/strict';

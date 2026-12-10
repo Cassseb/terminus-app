@@ -1,4 +1,4 @@
-// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/agents/opencode.mjs, c2601d8), sem mudar a lógica.
+// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/agents/opencode.mjs, 915b00b), sem mudar a lógica.
 // Só as funções puras (pickOpencode), literais: o resto do arquivo usa Node (crypto, fs e path: o plugin, os arquivos dele e a caixa de pedidos) e não vem para cá.
 // Com as constantes do topo que elas usam (IDLE_HIDE_MS), também literais.
 // A origem e o sha256 do original estão em lib/SOURCES.json; mexer aqui quebra terminus-tests/lib-sources.test.mjs.

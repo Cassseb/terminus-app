@@ -1,4 +1,4 @@
-// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/automation-engine.test.mjs, c2601d8), sem mudar,
+// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/automation-engine.test.mjs, 915b00b), sem mudar,
 // rodando contra as cópias em defaults/mods/terminus/lib.
 // Terminus: prelúdio de duas linhas: liga o io do adaptador automation-store.js ao node:fs (terminus-tests/automation-io-node.mjs). O resto é o original.
 import test from 'node:test';

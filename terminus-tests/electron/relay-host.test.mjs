@@ -1,4 +1,4 @@
-// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/relay-host.test.mjs, c2601d8), sem mudar,
+// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/relay-host.test.mjs, 915b00b), sem mudar,
 // rodando contra as cópias em defaults/mods/terminus/lib.
 // Terminus: só os testes das funções puras (codexPromptEmpty e resolveSender): os outros sobem o canal de verdade (node:net) e o mcp-server.cjs, e ficam no Electron. A parte do canal será do R1 (Rust) e do G3.
 import test from 'node:test';

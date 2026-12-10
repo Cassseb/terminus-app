@@ -1,4 +1,4 @@
-// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/agents/agy.test.mjs, c2601d8), sem mudar,
+// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/agents/agy.test.mjs, 915b00b), sem mudar,
 // rodando contra as cópias em defaults/mods/terminus/lib.
 // Terminus: só os testes do que é puro (a troca no settings.json e o caminho da conversa, que usam fs e path, têm os testes do novo em terminus-tests/agents-*.test.mjs)
 import test from 'node:test';

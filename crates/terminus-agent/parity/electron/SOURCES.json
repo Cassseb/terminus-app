@@ -1,7 +1,7 @@
 {
   "_": "Terminus (S6a): os scripts do Terminus em Electron que o terminus-agent repete, copiados byte a byte do commit (git show). O parity/run.mjs confere o sha256 de cada um antes de comparar as saídas.",
   "electron": {
-    "root": "C:\\Users\\ana\\znotch",
+    "root": "~/znotch",
     "commit": "c2601d8463fea12b32a4eb5307319d42854ac518",
     "version": "0.2.56"
   },
