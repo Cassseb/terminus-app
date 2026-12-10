@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { createStore } from '../defaults/mods/terminus/engine.js';
+import { createStore, lastMode } from '../defaults/mods/terminus/engine.js';
 import { nodeIo } from './node-io.mjs';
 
 function world() {
@@ -150,4 +150,34 @@ test('na aba do Terminus: a pergunta da tela vira a pendência, e a resposta nã
   snap = await store.tick(now + 2000);
   assert.equal(snap.sessions.find((x) => x.id === 'perm').pending, null);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('lastMode: o mesmo da regex global de antes (o último modo válido), pela busca nativa de trás para frente', () => {
+  const RE = /"type":"permission-mode","permissionMode":"([A-Za-z]+)"/g;
+  const regex = (text) => {
+    let m;
+    let last = null;
+    RE.lastIndex = 0;
+    while ((m = RE.exec(text))) last = m[1];
+    return last;
+  };
+  const line = (mode) => `{"type":"permission-mode","permissionMode":"${mode}","sessionId":"x"}`;
+  const filler = (n) => `{"type":"assistant","message":{"content":[{"type":"text","text":"${'a'.repeat(n)}"}]}}`;
+  const cases = [
+    '',
+    filler(50),
+    line('plan'),
+    [line('plan'), filler(30), line('acceptEdits'), filler(10)].join('\n'),
+    [line('default'), filler(30), '{"type":"permission-mode","permissionMode":"9x"}'].join('\n'), // o último inválido: vale o anterior
+    [line('auto'), '{"type":"permission-mode","permissionMode":"'].join('\n'), // cortado no fim
+    [filler(10), line('bypassPermissions')].join('\n'),
+    `"type":"permission-mode","permissionMode":"plan""type":"permission-mode","permissionMode":"auto"`,
+  ];
+  for (const text of cases) assert.equal(lastMode(text), regex(text), JSON.stringify(text.slice(-80)));
+  assert.equal(lastMode(null), null);
+  // um transcript grande sem o modo: rápido e sem achar nada
+  const big = filler(1 << 20);
+  const t0 = performance.now();
+  assert.equal(lastMode(big), null);
+  assert.ok(performance.now() - t0 < 200);
 });

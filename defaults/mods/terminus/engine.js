@@ -43,15 +43,29 @@ const DEFAULT_MODE_EVERY_MS = 5 * 60_000;
 const STATUS_EVERY_MS = 30_000;
 const STATUS_MAX_AGE_MS = 30 * 60_000;
 const STATUS_URL = 'https://status.claude.com/api/v2/summary.json';
-const MODE_RE = /"type":"permission-mode","permissionMode":"([A-Za-z]+)"/g;
+const MODE_MARK = '"type":"permission-mode","permissionMode":"';
+const MODE_WORD = /^([A-Za-z]+)"/;
 
-const lastMode = (text) => {
-  let m;
-  let last = null;
-  MODE_RE.lastIndex = 0;
-  while ((m = MODE_RE.exec(text))) last = m[1];
-  return last;
-};
+/**
+ * O último modo de permissão do texto (a última linha `"type":"permission-mode","permissionMode":"<modo>"`). Procura de
+ * trás para frente com `lastIndexOf`, a busca nativa: o mesmo resultado da regex global de antes, sem passar um laço de
+ * regex por cada posição. No QuickJS do app, a regex global nos 8 MB de um transcript sem o modo passava dos 500 ms que
+ * o app dá a uma tarefa: o tique era interrompido ("interrupted" no log) antes de guardar o que leu, o seguinte refazia
+ * a mesma leitura, e o retrato não chegava nunca (o painel ficava em "Lendo as sessões…", os limites vazios).
+ * @param {string} text
+ */
+export function lastMode(text) {
+  if (typeof text !== 'string') return null;
+  let at = text.length;
+  while (at > 0) {
+    const i = text.lastIndexOf(MODE_MARK, at - 1);
+    if (i < 0) return null;
+    const m = MODE_WORD.exec(text.slice(i + MODE_MARK.length, i + MODE_MARK.length + 40));
+    if (m) return m[1];
+    at = i;
+  }
+  return null;
+}
 
 const parse = (text) => {
   if (typeof text !== 'string') return null;
@@ -357,11 +371,12 @@ export function createStore(io) {
       let t = tails.get(file);
       if (!t || t.size !== info.size || t.mtime !== info.mtime) {
         const text = (await io.readTail(file, TAIL_BYTES)) ?? '';
-        let mode = lastMode(text) ?? t?.mode ?? null;
-        if (!mode && !t) mode = lastMode((await io.readTail(file, MODE_BACK_BYTES)) ?? '');
-        t = { size: info.size, mtime: info.mtime, entries: entriesFromTail(text), mode };
+        const first = !t;
+        t = { size: info.size, mtime: info.mtime, entries: entriesFromTail(text), mode: lastMode(text) ?? t?.mode ?? null };
+        // guardado antes da leitura grande: se ela for interrompida, o tique seguinte não a refaz (nem trava nela)
         tails.set(file, t);
         stateBy.delete(r.sessionId);
+        if (!t.mode && first) t.mode = lastMode((await io.readTail(file, MODE_BACK_BYTES)) ?? '');
       }
       if (t.mode) modeBy.set(r.sessionId, t.mode);
       if (stateBy.get(r.sessionId) !== state) {
