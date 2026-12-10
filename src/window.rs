@@ -5153,6 +5153,7 @@ impl AppWindow {
                                 || "A space keeps a folder, its terminals, and its agents together.".into(),
                                 |(_, key, _)| format!("Press {} to create a space.", crate::keys::shortcut_label(&key)),
                             );
+                        let hint = crate::brand::text(&hint).into_owned();
                         let surface = c("surface");
                         let opacity = settings::get().terminal_opacity;
                         let radius = settings::z(pane.as_ref().and_then(|frame| frame.radius).unwrap_or_default());
@@ -5162,7 +5163,7 @@ impl AppWindow {
                                 .p(settings::z(12.0)).text_center().whitespace_normal()
                                 .when(opacity < 1.0, |d| d.bg(surface).rounded(radius))
                                 .child(div().text_size(settings::z(16.0)).font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(c("foreground")).child("No space open"))
+                                    .text_color(c("foreground")).child(crate::brand::text("No space open").into_owned()))
                                 .child(div().w_full().text_size(settings::z(13.0)).text_color(c("muted")).child(hint)))
                             .into_any_element()
                     }
@@ -5637,7 +5638,7 @@ impl AppWindow {
         let app_version = crate::update::ready();
         let app_ready = app_version.is_some();
         let success = self.update_ready.is_none() && self.update_success;
-        let label = self.update_ready.clone().or_else(|| success.then(|| format!("Updated to {}", env!("CARGO_PKG_VERSION"))))?;
+        let label = self.update_ready.clone().or_else(|| success.then(|| crate::brand::text(&format!("Updated to {}", env!("CARGO_PKG_VERSION"))).into_owned()))?;
         let dismissal = app_version.map(|v| format!("app:{v}")).unwrap_or_else(|| label.clone());
         if self.update_dismissed.as_ref() == Some(&dismissal) { return None; }
         let pill = div()
@@ -5669,11 +5670,11 @@ impl AppWindow {
                     .text_color(c("accent_foreground"))
                     .font_weight(FontWeight::SEMIBOLD)
                     .hover(|s| s.opacity(0.9))
-                    .child("Restart")
+                    .child(crate::brand::text("Restart").into_owned())
                     .on_click(cx.listener(|this, _, w, cx| this.run("app.update", json!({}), w, cx))),
             ))
             .child(div().id("update-notes").px(settings::z(6.0)).cursor_pointer().text_color(c("accent"))
-                .child(if app_ready || success { "What changed" } else { "Open Updates" })
+                .child(crate::brand::text(if app_ready || success { "What changed" } else { "Open Updates" }).into_owned())
                 .on_click(cx.listener(move |this, _, w, cx| {
                     if success { this.update_success = false; }
                     this.run("app.settings", json!({ "section": "updates" }), w, cx);

@@ -230,6 +230,9 @@ mod tests {
         assert_eq!(text_in("pt-BR", "Herdr 0.2.0 is available"), "O Terminus 0.2.0 está disponível");
         assert_eq!(text_in("pt-BR", "Or update it yourself: hc update"), "Ou atualize você mesmo: tm update");
         assert_eq!(text_in("pt-BR", "Quit Herdr"), "Sair do Terminus");
+        assert_eq!(text_in("pt-BR", "No space open"), "Nenhum espaço aberto");
+        assert_eq!(text_in("pt-BR", "Press Ctrl ⇧ N to create a space."), "Aperte Ctrl ⇧ N para criar um espaço.");
+        assert_eq!(text_in("pt-BR", "Updated to 0.1.21"), "Atualizado para a 0.1.21");
         // What the dictionary doesn't have stays in English, in our names.
         assert_eq!(text_in("pt-BR", "Herdr did something new"), "Terminus did something new");
         assert_eq!(text_in("en", "Herdr needs herdr-core"), "Terminus needs terminus-core");
