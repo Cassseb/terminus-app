@@ -156,10 +156,10 @@ function whereBits(c, s, id, name) {
   const dir = name.fromDir ? null : s.dirName || null;
   const git = s.git?.branch ? s.git : null;
   if (!peer && !dir && !git) return null;
-  return h_flex().gap(6).items_center().min_w(0).flex_shrink().overflow_hidden().text_size(11).whitespace_nowrap()
+  return h_flex().gap(6).items_center().min_w(0).flex_shrink_1().overflow_hidden().text_size(11).whitespace_nowrap()
     .when(Boolean(peer), (e) => e.child(div().id(`${id}-peer`).flex_none().text_color(c.muted).tooltip(G.peerTip).child(peer)))
-    .when(Boolean(dir), (e) => e.child(div().min_w(0).flex_shrink().truncate().text_color(c.dir).child(dir)))
-    .when(Boolean(git), (e) => e.child(h_flex().min_w(0).flex_shrink().gap(3).items_center().text_color(c.git)
+    .when(Boolean(dir), (e) => e.child(div().min_w(0).flex_shrink_1().truncate().text_color(c.dir).child(dir)))
+    .when(Boolean(git), (e) => e.child(h_flex().min_w(0).flex_shrink_1().gap(3).items_center().text_color(c.git)
       .child(svg(BRANCH_ICON).size(9).flex_none().text_color(c.git))
       .child(div().min_w(0).truncate().child(git.branch))
       .when(Boolean(git.dirty), (x) => x.child(div().flex_none().font_bold().text_color(c.dirty).child("✱")))));
@@ -250,7 +250,7 @@ export function sessionRow(t, s, now, o = {}) {
 
   // em cima: o nome (corta primeiro), as marcas, a pasta e o branch; à direita o Responder, o custo, o ⋯
   const ident = h_flex().gap(8).items_center().flex_1().min_w(0).overflow_hidden()
-    .child(div().min_w(0).flex_shrink().truncate().text_size(12.5).font_semibold().text_color(c.text).child(name.title))
+    .child(div().min_w(0).flex_shrink_1().truncate().text_size(12.5).font_semibold().text_color(c.text).child(name.title))
     .children(tags(t, c, s, id, o))
     .when(Boolean(where), (el) => el.child(where));
   const right = h_flex().gap(8).items_center().flex_none()
@@ -274,7 +274,7 @@ export function sessionRow(t, s, now, o = {}) {
   const meta = h_flex().h(17).gap(9).items_center().min_w(0).overflow_hidden().whitespace_nowrap().text_size(11).text_color(c.muted)
     .child(div().flex_none().text_color(toneColor(c, st.tone)).child(st.text + (fresh ? "" : ` · ${since}`)))
     // a fila do motor: "na fila: aviso do grupo …", e por que ainda espera
-    .when(Boolean(queued), (el) => el.child(h_flex().id(`${id}-queue`).gap(3).items_center().min_w(0).flex_shrink().h(16).px(5).rounded(5).bg(alpha(c.ink, 0.06))
+    .when(Boolean(queued), (el) => el.child(h_flex().id(`${id}-queue`).gap(3).items_center().min_w(0).flex_shrink_1().h(16).px(5).rounded(5).bg(alpha(c.ink, 0.06))
       .text_size(10.5).text_color(c.text2).tooltip(queued.tip)
       .child(div().flex_none().text_color(c.amber).child("ϟ"))
       .child(div().min_w(0).truncate().child(queued.text + (queued.why ? ` · ${queued.why}` : "")))))
@@ -344,7 +344,7 @@ function askBlock(t, c, s, snap, now, actions, o) {
   const head = v_flex().gap(3)
     .child(h_flex().gap(8).items_center().min_w(0).text_size(12.5).whitespace_nowrap()
       .child(stateMark(c, "waiting"))
-      .child(div().min_w(0).flex_shrink().truncate().font_semibold().text_color(c.text).child(name.title))
+      .child(div().min_w(0).flex_shrink_1().truncate().font_semibold().text_color(c.text).child(name.title))
       .child(div().flex_none().text_color(c.text2).child(TX.verbs[verbOf(p)]))
       .when(!fresh, (el) => el.child(div().min_w(0).truncate().text_size(11).text_color(c.muted).child(`· ${TX.waitingSince(since)}`)))
       .child(div().flex_1())

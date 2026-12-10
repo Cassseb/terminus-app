@@ -134,7 +134,7 @@ function optionList(ctx, idp, options, { picked, checks, onPick }) {
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(h_flex().gap(6).items_center().flex_wrap()
           // min_w(0): numa coluna estreita (a lateral do notch, 404 px) o texto quebra em vez de vazar
-          .child(div().min_w(0).flex_shrink().text_size(12.5).text_color(t.foreground).child(A.stripRecommended(o.label)))
+          .child(div().min_w(0).flex_shrink_1().text_size(12.5).text_color(t.foreground).child(A.stripRecommended(o.label)))
           .when(rec, (e) => e.child(div().px(4).rounded(3).bg(t.accent + "22").text_size(9.5).text_color(t.accent).child(T.card.recommended))))
         .when(Boolean(o.description), (e) => e.child(div().text_size(11).text_color(t.dim).child(o.description))));
     if (!ctx.interactive) return row;

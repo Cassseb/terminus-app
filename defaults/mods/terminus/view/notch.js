@@ -533,7 +533,7 @@ function cardHead(self, c, s, cards, index, now, narrow = false) {
     .child(v_flex().flex_1().min_w(0).gap(4)
       .child(h_flex().gap(8).items_center().min_w(0).text_size(13).whitespace_nowrap()
         .child(div().size(7).flex_none().rounded_full().bg(c.amber).loop("opacity", { from: 0.35, to: 1, period: 1400 }))
-        .child(div().min_w(0).flex_shrink().truncate().font_semibold().text_color(c.text).child(name.title))
+        .child(div().min_w(0).flex_shrink_1().truncate().font_semibold().text_color(c.text).child(name.title))
         .child(div().flex_none().text_color(c.text2).child(TX.verbs[N.verbOf(p)]))
         .when(!fresh, (el) => el.child(div().min_w(0).truncate().text_size(11.5).text_color(c.muted).child(`· ${TX.waitingSince(since)}`))))
       .child(h_flex().pl(15).gap(10).items_center().min_w(0).overflow_hidden().text_size(11).text_color(c.muted).whitespace_nowrap()

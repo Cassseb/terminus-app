@@ -129,7 +129,7 @@ function card(t, c, w, now, stale, compact, group) {
   const el = v_flex().id(key).px(compact ? 13 : 15).pt(compact ? 10 : 13).pb(compact ? 10 : 12).rounded(15).bg(c.raise).border_1().border_color(c.line)
     .when(stale, (e) => e.opacity(0.6))
     .child(h_flex().gap(8).items_center().min_w(0)
-      .child(h_flex().id(`${key}-title`).gap(7).items_center().min_w(0).flex_shrink()
+      .child(h_flex().id(`${key}-title`).gap(7).items_center().min_w(0).flex_shrink_1()
         .when(Boolean(model), (e) => e.tooltip(TX.onlyTip(model)))
         .child(div().min_w(0).truncate().text_size(13).font_semibold().text_color(c.text).child(title))
         .when(Boolean(tag), (e) => e.child(kindChip(c, kind, tag))))

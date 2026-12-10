@@ -264,8 +264,8 @@ function sessionRow(t, s, on, reason, onToggle) {
     .child(checkbox(t, `mo-row-${s.id}-cb`, on ? "on" : "off", { disabled: !free }))
     .child(stateMark(t, s))
     .child(h_flex().flex_1().min_w(0).items_center()
-      .child(div().flex_shrink().min_w(0).truncate().font_semibold().text_color(t.foreground).child(s.name))
-      .when(Boolean(s.dirName), (e) => e.child(div().flex_shrink().min_w(0).truncate().text_color(t.muted).child(` · ${s.dirName}`))))
+      .child(div().flex_shrink_1().min_w(0).truncate().font_semibold().text_color(t.foreground).child(s.name))
+      .when(Boolean(s.dirName), (e) => e.child(div().flex_shrink_1().min_w(0).truncate().text_color(t.muted).child(` · ${s.dirName}`))))
     .when(!free, (e) => e.child(div().flex_none().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.dim).child(T.outside)))
     .child(chip(agy ? T.agent.agy : T.agent.claude, agy ? t.ansi4 : t.muted, t))
     .child(modelBits(t, s));
