@@ -239,6 +239,13 @@
       "patches": [],
       "originalSha256": "0be32b41b59905190ebbb5206460bf005a1e1f007832a373f88e21161aba9353",
       "copySha256": "2c1f7e8b68c0bb3c246a3444b06ad440d112014eb2ae0bb4389caca07310a545"
+    },
+    "updates.js": {
+      "from": "src/shared/updates.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "e5843fe402e7b5952ac34514202e8c30c301fa5e744ec67f88438558da70fa78",
+      "copySha256": "91f2af5700185f702d9e451bd82342e64778212cf79390d588472a79325887e8"
     }
   },
   "tests": {
@@ -480,6 +487,13 @@
       "patches": [],
       "originalSha256": "4dc172c42d9ba2887b04a02d3d2fdc5c69e704d0a9bc1290dc67205171f0ff08",
       "copySha256": "54a133b59829bd98242b1f1d8400bfd431ec0d4c8eca3a1d335fbccd733627a1"
+    },
+    "updates.test.mjs": {
+      "from": "src/shared/updates.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "59706b533859d5bf395eb41d43e648b4c5c9b5de5ccd7d4af4077e798296151f",
+      "copySha256": "bf9bf46cf875ac72892b5cfd4733a004e1e9bfaf0a65224c0b5f9ffad6ff7526"
     }
   }
 }
