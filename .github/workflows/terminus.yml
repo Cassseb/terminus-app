@@ -350,11 +350,13 @@ jobs:
             --title "Terminus CI (Mac, $GITHUB_REF_NAME) ${GITHUB_SHA::7}" \
             --notes "Rascunho da CI, nunca publicado: o pacote do app para Mac do commit $GITHUB_SHA ($GITHUB_REF_NAME), para provas. Substituído a cada rodada deste ramo."
 
-  # Terminus (S6a): terminus-agent, the agents' side without Node (the mail's
-  # MCP server and the Claude Code hooks, crates/terminus-agent): its tests,
-  # and the parity with the Electron app's scripts (parity/run.mjs: the same
-  # inputs to the original .cjs and to the binary, the outputs compared byte by
-  # byte). It only needs serde_json: no build cache. macOS only when asked.
+  # Terminus (S6a, S6b): terminus-agent, the agents' side without Node (the
+  # mail's MCP server, the Claude Code hooks, the Claude Code statusline with
+  # --chain and the Antigravity status line, crates/terminus-agent): its tests,
+  # and the parity with the Electron app's scripts (parity/run.mjs and
+  # parity/statusline.mjs: the same inputs to the original scripts and to the
+  # binary, the outputs and the files they write compared byte by byte). It
+  # only needs serde_json: no build cache. macOS only when asked.
   agent:
     strategy:
       fail-fast: false

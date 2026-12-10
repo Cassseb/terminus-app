@@ -177,7 +177,7 @@ fn quote(s: &str, out: &mut String) {
     out.push_str(&serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()));
 }
 
-fn index_key(k: &str) -> Option<u32> {
+pub fn index_key(k: &str) -> Option<u32> {
     let b = k.as_bytes();
     if b.is_empty() || b.len() > 10 || !b.iter().all(u8::is_ascii_digit) || (b.len() > 1 && b[0] == b'0') {
         return None;
@@ -185,7 +185,7 @@ fn index_key(k: &str) -> Option<u32> {
     k.parse::<u64>().ok().filter(|n| *n <= 4_294_967_294).map(|n| n as u32)
 }
 
-fn ordered(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
+pub fn ordered(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let mut idx: Vec<(u32, &String, &Value)> = m.iter().filter_map(|(k, v)| index_key(k).map(|n| (n, k, v))).collect();
     idx.sort_by_key(|(n, ..)| *n);
     idx.into_iter().map(|(_, k, v)| (k, v)).chain(m.iter().filter(|(k, _)| index_key(k).is_none())).collect()
@@ -260,10 +260,274 @@ fn lone_surrogates(s: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+// ---- o que as statuslines (S6b) usam a mais ----
+
+/// O `a || b || …` sobre campos: o primeiro "verdadeiro"; nada quando nenhum é (quem chama põe o padrão).
+pub fn or<'a>(vals: &[Option<&'a Value>]) -> Option<&'a Value> {
+    vals.iter().copied().find(|v| truthy(*v)).flatten()
+}
+
+/// O campo só se for "verdadeiro" (o `(m && m.id) || ''`, com o `''` como nada).
+pub fn truthy_field<'a>(v: Option<&'a Value>) -> Option<&'a Value> {
+    v.filter(|x| truthy(Some(*x)))
+}
+
+/// `o[k]` num objeto ou numa lista (na lista, `k` é o índice).
+pub fn index<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+    match v? {
+        Value::Object(m) => m.get(k),
+        Value::Array(a) => index_key(k).and_then(|i| a.get(i as usize)),
+        _ => None,
+    }
+}
+
+/// Os nomes que todo objeto do JavaScript herda: `palette[k]` com um deles acha uma função (sem `label`, sem `color`).
+pub fn inherited(k: &str) -> bool {
+    matches!(
+        k,
+        "constructor" | "__defineGetter__" | "__defineSetter__" | "hasOwnProperty" | "__lookupGetter__" | "__lookupSetter__" | "isPrototypeOf" | "propertyIsEnumerable" | "toString" | "valueOf" | "__proto__" | "toLocaleString"
+    )
+}
+
+/// `Number(s)` de um texto: os espaços do `trim()` em volta, vazio é 0, `0x`/`0o`/`0b`, `Infinity`; o resto é NaN.
+pub fn str_to_number(s: &str) -> f64 {
+    let t = trim(s);
+    if t.is_empty() {
+        return 0.0;
+    }
+    let b = t.as_bytes();
+    if b.len() > 2 && b[0] == b'0' {
+        let radix = match b[1] {
+            b'x' | b'X' => 16,
+            b'o' | b'O' => 8,
+            b'b' | b'B' => 2,
+            _ => 0,
+        };
+        if radix != 0 {
+            let mut v = 0f64;
+            for c in t[2..].chars() {
+                let Some(d) = c.to_digit(radix) else { return f64::NAN };
+                v = v * f64::from(radix) + f64::from(d);
+            }
+            return v;
+        }
+    }
+    let (neg, rest) = match t.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('+').unwrap_or(t)),
+    };
+    let v = if rest == "Infinity" {
+        f64::INFINITY
+    } else if decimal_literal(rest) {
+        rest.parse::<f64>().unwrap_or(f64::NAN)
+    } else {
+        return f64::NAN;
+    };
+    if neg { -v } else { v }
+}
+
+/// `123`, `1.5`, `.5`, `5.`, `1e-3` (sem sinal: quem chama já tirou).
+fn decimal_literal(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |from: usize| b[from.min(b.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let int = digits(0);
+    let mut i = int;
+    let mut frac = 0;
+    if b.get(i) == Some(&b'.') {
+        frac = digits(i + 1);
+        i += 1 + frac;
+    }
+    if int + frac == 0 {
+        return false;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(b.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        let e = digits(i);
+        if e == 0 {
+            return false;
+        }
+        i += e;
+    }
+    i == b.len()
+}
+
+/// O `ToNumber` do JavaScript (o que `Math.round(x)`, `x < 50` e `x - y` fazem com um valor que veio de JSON).
+pub fn to_number(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => str_to_number(s),
+        // a lista vira texto (`join(",")`) e o texto vira número
+        Some(a @ Value::Array(_)) => str_to_number(&string(a)),
+        Some(Value::Object(_)) => f64::NAN,
+    }
+}
+
+/// Um valor primitivo do JavaScript, para o `+` (que junta textos ou soma números) e o `String(n)`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Prim {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+}
+
+impl Prim {
+    /// O `ToPrimitive` de um valor de JSON: listas e objetos viram texto.
+    pub fn of(v: &Value) -> Prim {
+        match v {
+            Value::Null => Prim::Null,
+            Value::Bool(b) => Prim::Bool(*b),
+            Value::Number(n) => Prim::Num(n.as_f64().unwrap_or(f64::NAN)),
+            Value::String(s) => Prim::Str(s.clone()),
+            other => Prim::Str(string(other)),
+        }
+    }
+
+    pub fn num(&self) -> f64 {
+        match self {
+            Prim::Null => 0.0,
+            Prim::Bool(b) => f64::from(u8::from(*b)),
+            Prim::Num(x) => *x,
+            Prim::Str(s) => str_to_number(s),
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            Prim::Null => "null".into(),
+            Prim::Bool(b) => b.to_string(),
+            Prim::Num(x) => float(*x),
+            Prim::Str(s) => s.clone(),
+        }
+    }
+
+    /// `a + b`: com um texto dos dois lados ou de um, junta; senão, soma.
+    pub fn add(&self, other: &Prim) -> Prim {
+        if matches!(self, Prim::Str(_)) || matches!(other, Prim::Str(_)) {
+            Prim::Str(self.text() + &other.text())
+        } else {
+            Prim::Num(self.num() + other.num())
+        }
+    }
+}
+
+/// `Math.round`: o meio vai para cima (-2,5 dá -2).
+pub fn round(x: f64) -> f64 {
+    if !x.is_finite() {
+        return x;
+    }
+    let f = x.floor();
+    if x - f >= 0.5 { f + 1.0 } else { f }
+}
+
+/// `Math.min` (um NaN dá NaN; o `f64::min` do Rust o ignoraria).
+pub fn min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
+}
+
+/// `Math.max`.
+pub fn max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+}
+
+/// `x.toFixed(digits)`: pelo valor exato do double, e o meio vai para longe do zero (1.25 dá "1.3"; o `{:.1}` do
+/// Rust daria "1.2").
+pub fn to_fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() || x.abs() >= 1e21 {
+        return float(x);
+    }
+    // a expansão decimal exata do double (1100 casas cobrem até o menor subnormal)
+    let exact = format!("{:.1100}", x.abs());
+    let (int, frac) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+    let mut ds: Vec<u8> = int.bytes().chain(frac.bytes().chain(std::iter::repeat(b'0')).take(digits)).collect();
+    if frac.as_bytes().get(digits).is_some_and(|d| *d >= b'5') {
+        let mut i = ds.len();
+        loop {
+            if i == 0 {
+                ds.insert(0, b'1');
+                break;
+            }
+            i -= 1;
+            if ds[i] == b'9' {
+                ds[i] = b'0';
+            } else {
+                ds[i] += 1;
+                break;
+            }
+        }
+    }
+    let int_len = ds.len() - digits;
+    let mut s = String::from_utf8_lossy(&ds[..int_len]).into_owned();
+    if digits > 0 {
+        s.push('.');
+        s.push_str(&String::from_utf8_lossy(&ds[int_len..]));
+    }
+    if x < 0.0 { format!("-{s}") } else { s }
+}
+
+/// `parseInt(s, 10)`.
+pub fn parse_int10(s: &str) -> f64 {
+    let t = trim_start(s);
+    let (neg, rest) = match t.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('+').unwrap_or(t)),
+    };
+    let n = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if n == 0 {
+        return f64::NAN;
+    }
+    let v: f64 = rest[..n].parse().unwrap_or(f64::NAN);
+    if neg { -v } else { v }
+}
+
+/// `String(x).padStart(2, '0')`.
+pub fn pad2(s: &str) -> String {
+    if s.encode_utf16().count() < 2 { format!("0{s}") } else { s.to_owned() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_statuslines_arithmetic_is_javascripts() {
+        for (s, want) in [("", 0.0), ("  42 ", 42.0), ("0x1A", 26.0), ("1e3", 1000.0), ("-.5", -0.5), ("5.", 5.0), ("+Infinity", f64::INFINITY), ("\u{FEFF}7\n", 7.0)] {
+            assert_eq!(str_to_number(s), want, "{s:?}");
+        }
+        for s in ["12abc", "inf", "nan", "1e", ".", "-0x10", "1_0", "--1"] {
+            assert!(str_to_number(s).is_nan(), "{s:?}");
+        }
+        assert_eq!(to_number(Some(&json!([5]))), 5.0);
+        assert_eq!(to_number(Some(&json!([]))), 0.0);
+        assert!(to_number(Some(&json!([1, 2]))).is_nan() && to_number(Some(&json!({}))).is_nan() && to_number(None).is_nan());
+        assert_eq!(to_number(Some(&json!(true))), 1.0);
+        assert_eq!(Prim::Str("5".into()).add(&Prim::Num(3.0)), Prim::Str("53".into()));
+        assert_eq!(Prim::Bool(true).add(&Prim::Num(1.0)), Prim::Num(2.0));
+        assert_eq!(Prim::of(&json!({"a": 1})).add(&Prim::Num(0.0)), Prim::Str("[object Object]0".into()));
+        assert_eq!(Prim::Null.add(&Prim::Str("a".into())), Prim::Str("nulla".into()));
+        for (x, want) in [(2.5, 3.0), (-2.5, -2.0), (0.49999999999999994, 0.0), (-0.4, 0.0), (41.5, 42.0)] {
+            assert_eq!(round(x), want, "{x}");
+        }
+        assert!(min(1.0, f64::NAN).is_nan() && max(f64::NAN, 0.0).is_nan());
+        for (x, want) in [(1.25, "1.3"), (1.35, "1.4"), (0.05, "0.1"), (1.0, "1.0"), (9.96, "10.0"), (200.0, "200.0"), (-0.01, "-0.0"), (2.45, "2.5"), (2.449999, "2.4"), (1e21, "1e+21")] {
+            assert_eq!(to_fixed(x, 1), want, "{x}");
+        }
+        assert_eq!(to_fixed(f64::INFINITY, 1), "Infinity");
+        assert_eq!(parse_int10(" 80abc"), 80.0);
+        assert!(parse_int10("").is_nan() && parse_int10("x1").is_nan());
+        assert_eq!(parse_int10("-5"), -5.0);
+        assert_eq!((pad2("7"), pad2("12"), pad2("NaN")), ("07".to_string(), "12".to_string(), "NaN".to_string()));
+        assert_eq!(or(&[None, Some(&json!("")), Some(&json!(0)), Some(&json!("x"))]), Some(&json!("x")));
+        assert_eq!(index(Some(&json!([7, 8])), "1"), Some(&json!(8)));
+        assert!(inherited("constructor") && inherited("__proto__") && !inherited("high"));
+    }
 
     #[test]
     fn numbers_as_javascript_writes_them() {

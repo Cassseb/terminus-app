@@ -1,5 +1,5 @@
 {
-  "_": "Terminus (S6a): os scripts do Terminus em Electron que o terminus-agent repete, copiados byte a byte do commit (git show). O parity/run.mjs confere o sha256 de cada um antes de comparar as saídas.",
+  "_": "Terminus (S6a, S6b): os scripts do Terminus em Electron que o terminus-agent repete, copiados byte a byte do commit (git show). O parity/run.mjs confere o sha256 de cada um antes de comparar as saídas.",
   "electron": {
     "root": "~/znotch",
     "commit": "c2601d8463fea12b32a4eb5307319d42854ac518",
@@ -20,6 +20,21 @@
       "from": "src/main/hooks/terminus-stop.cjs",
       "agent": "terminus-agent hook stop",
       "sha256": "33c69f053c406cd0ed07ea3bd0abff8d21f86c759ed24ae6d088698eab2bca35"
+    },
+    "statusline.js": {
+      "from": "statusline/statusline.js",
+      "agent": "terminus-agent statusline",
+      "sha256": "10f6b18e67f29105bccd5565cd4a734165221c5b3b4adf7f805cf25bf4d6263f"
+    },
+    "chain.cjs": {
+      "from": "statusline/chain.cjs",
+      "agent": "terminus-agent statusline --chain",
+      "sha256": "9ee5e0483043c506142642ddef42e1460471f9e4c53c4d72477ed1b9e76658bc"
+    },
+    "agy-feed.cjs": {
+      "from": "statusline/agy-feed.cjs",
+      "agent": "terminus-agent agy-feed",
+      "sha256": "1f0abd97681e40e81ed5bc366156b06398ddcbfa30471b0b1e72862ff72d710e"
     }
   }
 }
