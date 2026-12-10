@@ -247,6 +247,194 @@
       "originalSha256": "e5843fe402e7b5952ac34514202e8c30c301fa5e744ec67f88438558da70fa78",
       "copySha256": "39594c48ffd7299a978e9caef81c1d3c5f54f7427016fbc3dd0df02c83dbda3c"
     },
+    "doctor-marks.js": {
+      "from": "src/main/agents/opencode.mjs",
+      "kind": "functions",
+      "node": "crypto, fs e path: o plugin, os arquivos dele e a caixa de pedidos",
+      "notes": [
+        "S5: só as marcas do plugin do OpenCode, que o doutor (lib/doctor.js) usa para reconhecer o que é do Terminus; o plugin em si (opencodePlugin) é um texto com node:fs e process dentro, que a trava de lib/ não aceita, e não vem."
+      ],
+      "consts": [
+        "PLUGIN_MARK",
+        "OLD_PLUGIN_MARK",
+        "PLUGIN_VERSION"
+      ],
+      "functions": [],
+      "originalSha256": "364d727660621e191aa20e748ed7a1522e66d22e7c1643b40830392a2ab2de85",
+      "copySha256": "05af83a56fc72a499618142f79d04405fba5adebadd60afa98374568be07c058",
+      "constSha256": {
+        "PLUGIN_MARK": "f80d8d0659684e2eec63228b317f0627dd632fbae401798e3c74f2f5550e8e87",
+        "OLD_PLUGIN_MARK": "97a539d524a020853f2316ccdba4f861363a9339849444acaa4484a0a0642600",
+        "PLUGIN_VERSION": "512de406a0ab9695e32db5d06cd02e1fe0af687a248e108e8c89dc50c523ad10"
+      }
+    },
+    "doctor.js": {
+      "from": "src/main/doctor.mjs",
+      "kind": "functions",
+      "node": "child_process, fs, os e path: rodar os programas, ler e gravar os arquivos, achar a casa",
+      "notes": [
+        "S5: o que é Node fica de fora, e o doutor do mod (units/doctor-core.js) faz sobre o app: as conferências (check*), o runDoctor, o runTool (o app roda .cmd direto, sem o cmd.exe cru), o findClaude e o writeIfChanged (fs.statSync, fs.writeFileSync).",
+        "Também de fora, por terem Node dentro do texto (a trava de lib/ não aceita): o launcherScript (process.exit no lançador do AppImage), o orchestraFiles (fs.readdirSync: o mod lista as skills que vêm com ele) e o opencodePlugin (de outro arquivo)."
+      ],
+      "imports": [
+        "import { path, exists, readText } from './doctor-host.js';",
+        "import { OLD_PLUGIN_MARK } from './doctor-marks.js';"
+      ],
+      "consts": [
+        "SHIM_MARK",
+        "CODEX_SHIM_MARK",
+        "OLD_SHIM_MARKS",
+        "SHIM_HOME",
+        "OLD_SHIM_HOME",
+        "shimDirs",
+        "P",
+        "shq",
+        "SKILL_NAME",
+        "OLD_SKILL_NAME",
+        "OUR_MARKS",
+        "isOurs",
+        "OLD_BEGIN",
+        "OLD_END",
+        "LINE_MARK",
+        "LINE_MARKS",
+        "ORCHESTRA_NAME",
+        "HOOK_START",
+        "HOOK_PROMPT",
+        "HOOK_IDS",
+        "systemBins",
+        "AGENTS_MARK",
+        "AGENTS_MARKS",
+        "RELAY_NAME",
+        "sameSpec",
+        "RELAY_ALLOW",
+        "CODEX_APPROVE",
+        "AGY_ALLOW",
+        "agySettingsFile",
+        "agyMcpFile",
+        "agyPluginDir"
+      ],
+      "functions": [
+        "cmdPath",
+        "stamp",
+        "readSettings",
+        "claudeCandidates",
+        "launcherCommand",
+        "commandScripts",
+        "classifyStatusline",
+        "skillPaths",
+        "claudeMdLine",
+        "ensureClaudeMdLine",
+        "hookPaths",
+        "stopHookScript",
+        "roleHookScript",
+        "hookScript",
+        "ensureHooks",
+        "findCodex",
+        "opencodePaths",
+        "skillFor",
+        "agentsMdLine",
+        "ensureAgentsMdLine",
+        "relayServerPath",
+        "relayLauncherPath",
+        "relayLauncher",
+        "relaySpec",
+        "codexRelayBlock",
+        "codexBlockMatches",
+        "withCodexApproval",
+        "findAgy",
+        "agyLauncher",
+        "agyStatusCommand",
+        "claudeInstaller"
+      ],
+      "exports": [
+        "P",
+        "shq",
+        "cmdPath",
+        "stamp",
+        "readSettings",
+        "isOurs",
+        "sameSpec",
+        "HOOK_IDS",
+        "LINE_MARKS",
+        "AGENTS_MARKS",
+        "OLD_SHIM_MARKS",
+        "AGY_ALLOW",
+        "agySettingsFile",
+        "agyMcpFile",
+        "agyPluginDir",
+        "systemBins",
+        "OLD_BEGIN",
+        "LINE_MARK"
+      ],
+      "originalSha256": "f3d0e4f38053a04391b974e0c6b3a0deef0b3ae4789b43ec52ac739f51c6bed1",
+      "copySha256": "3909bfd897e541503ec31be7ba58755b32413f56ce0ba7d4edd93c022b3ef612",
+      "functionSha256": {
+        "cmdPath": "76f203214b9435e8f37b6517b72f64aa192a963b0e8364cf5c2dddbcc394a7eb",
+        "stamp": "6a215b6e3126fd1e1c1d8839d1ad8cd9d18e32394ecfc109e250a6c7e0931fa7",
+        "readSettings": "88129893854e7fddd7d295707682b8ad50fd9f0c096e03c333c0fc40368e0cd6",
+        "claudeCandidates": "262ceb510554b7b681a865ff26b1a10aff979547ad458f7d15392fc4411e3b0a",
+        "launcherCommand": "44bcb53ff90f79693bf2e5b1065cefe1ef8cf1e775178861f58f5279d5170792",
+        "commandScripts": "4d159577a8acd1003f62474f88f48f5871d530712caadcd68d1c88b900427ec1",
+        "classifyStatusline": "6ab61a6a0f4b09522fe31c8d733495c3fdeaea68164b0864742e1057ee9e3ddd",
+        "skillPaths": "5833af21c5440065cd8a62231f64e857e5c94077e139b15f5eccdd0b22eb5066",
+        "claudeMdLine": "f0012d673ba519b9ebd2288404e73b6d238bd9964d6b4df379d53cb19d54699b",
+        "ensureClaudeMdLine": "f96c71e3949077b40dc707c7a889390eef00dd51455f0abd03f152ede62d4224",
+        "hookPaths": "0401a2359571022e423f23435ef9e468be003b006cea6b7a25f5fe814c1946f0",
+        "stopHookScript": "5a2f1312250362d86601c159d05f201829cda94c56ae277a52cc3b70d91d958e",
+        "roleHookScript": "e7d1f0d3a5701a8ea210bcd21f2c12cdf06d5f0499ea663a7373ee8664566633",
+        "hookScript": "53be36b9c3d76deca85a47e72e18291338421d57653d91d2641eb741b0d89afd",
+        "ensureHooks": "ff33bb786c611fb11267dc50d7bdf984c36e626d0f7741b6b48d8e0176cba70b",
+        "findCodex": "fcc98ae093edcbdb1506463ddfb7f0c5eee8f2b8ae8ad3a24ac956f3af8cfad8",
+        "opencodePaths": "5389f927da8600c0dc6dd15688186b2a7d17b652dd6b830ddb5a88a97b8ac620",
+        "skillFor": "0eb78de2fd896a870684a3b455972721ebf718318912dc8ec454093270f1dc8a",
+        "agentsMdLine": "e3dcc4eb9197e1a529d477cff1d09003becc53a3bd76ba7148913578c10b49c4",
+        "ensureAgentsMdLine": "f8ce89c9fd113ce8c6dc1ae3d03963aed41d059a824aa6edd842c1c65c883579",
+        "relayServerPath": "a33ccf7628e5f304cfd215013afd3aaa7401fc7b51d1e4afef4ed9874d9a860c",
+        "relayLauncherPath": "2110cbe7aa14f8f238ab58fd1e9e1b4b7b482bf649af9f40ea3d28a773f22e35",
+        "relayLauncher": "a61e599f63f65d113b14689321a0d973a4f14ff4d2e6514d357aa192509581cf",
+        "relaySpec": "b1f0291fed4dd7a3f248bdf5131711b0c1b4f022c69e991145283c7e7de82373",
+        "codexRelayBlock": "868876dd27081963d190f747fa3888570035e304c2272dc521f93401838b6a4e",
+        "codexBlockMatches": "45e864baf5e07a044450ace9c329d0b56fb5e9656f18627e3a27b7d01bc8600c",
+        "withCodexApproval": "e24c0fcf8e6c305865b741e708aaf52613b5313f381613aa33f2dba3af659c38",
+        "findAgy": "968d2b0ef51e7f8ca0ad64ae5898276515542573da9adf28313742f223ca85dd",
+        "agyLauncher": "5b5cbfa555d7d569437c0c8bc916ca79ee2b1cc99fd94c0dab92de689f76b434",
+        "agyStatusCommand": "b7b62fae7c3f8905935fec5c49d84fbb1f0f0ad428ad637d341a6b0e37517b69",
+        "claudeInstaller": "4a50b68c21fe4d9647882c8d45f8ffa067d64d825dfb0a3943dda3020b6c4f46"
+      },
+      "constSha256": {
+        "SHIM_MARK": "93adf5d7cc3e7ae5f04b868af3eac0a6f71b7b966b2dfecad87fabe9a8747e9b",
+        "CODEX_SHIM_MARK": "c647bb043853c359b6059dabe064fb672b13c0c9b7307266d2f093e98604268d",
+        "OLD_SHIM_MARKS": "0c7fae35523d577dbe08738ce0ebde1c54fe1ed419b95274f96d2869a2a08a47",
+        "SHIM_HOME": "b9451fcafca42d7b98a1db92079629b1964991a7788e1b687d2332e2a4a8a446",
+        "OLD_SHIM_HOME": "93a2469d8b84aca076455fccba83c568c1a9170f907a4b9cf9c352672c04e4f0",
+        "shimDirs": "a928e551d7bca91e1b8780fd574f43a415459a9671b1d7d946dd80c8b83e05bc",
+        "P": "d8771c72ea907c95b14929dfd2ceabc1139324d9efa149f55dcc631f90de7ed3",
+        "shq": "7ef41b421bff0a8b9ed42159deb1aec42d67a79c755bd9688c2462a1819d39ec",
+        "SKILL_NAME": "ba9a6b4b33e17da43ee7c8d60626d2d6ecfa13ef61c6ab1f281ba746a45749a7",
+        "OLD_SKILL_NAME": "ac6993816fc95fb5799cd8f289967cb2462c9e2f8e8fd0d16d68b371e980f7ae",
+        "OUR_MARKS": "a225a69085f6fa31b1739485b71f39e6b2baaee2e459fbfcacc3160bc763b3b9",
+        "isOurs": "9edb0ac5df80d580a89805988383db70df59cc3cf60aa244d6ccc459973dda34",
+        "OLD_BEGIN": "b3c37b951c05181754f9a0b382bd5c9a851bf772376b9bfa45f44cc9746914a9",
+        "OLD_END": "fc6e3d61ae65be46da83a1db4eae481f1c97ac48ad07f347990fb53da5bd7e61",
+        "LINE_MARK": "6a2b90e1c27442392d0909b16549f3205ae86003ba7517c21d732e44ba0c1907",
+        "LINE_MARKS": "05bcd358fdffa3eef6cc38ac775696f05831b3780df31fafdc7ab9ca4180ff2a",
+        "ORCHESTRA_NAME": "921794945fb43874e62e837e4846f321a07c259f8e6b78a032d66cb03babe66e",
+        "HOOK_START": "4d98cebaae52348709155d17b7258843a3bde08129de3d46844c82534c6b73d6",
+        "HOOK_PROMPT": "a6d400523f1cdab75a2f25fe4490ed3bc0f0429b6a44b3621d24bac2bb4119da",
+        "HOOK_IDS": "f2883448df8489a6282a8db4143dedff663b38d3434cdd1a4024b6c8b29a0b29",
+        "systemBins": "a628853863304ae99c3b69d16e6ddc12fcd3f7bf27bfaa94a2656ec49789e741",
+        "AGENTS_MARK": "02d822f40cb72a85558ccce83fabf679889fef6a35f4ff3e004b92102157ef4b",
+        "AGENTS_MARKS": "0ecf037fcf9ca793ed76d7aa86c1113beb4c65cc975e4c8ba63fdbd3f40b847b",
+        "RELAY_NAME": "68cab847963a60801aef7d3f73f1d4af03cc63e0883eab2e263de2e4ee798103",
+        "sameSpec": "21528b445873bf967962ea6c8463dde03e4ad4d1e930b4cb4c49f5a49b5758d3",
+        "RELAY_ALLOW": "43c5f98ec69ac97e15f2fcbbf4f7bf7b6ffe7629519adc9313e6904dd58a58b4",
+        "CODEX_APPROVE": "95814a986f01ba27f1e0d7cbb65ad3854485d7da62c84d99d1f2407fbb5d2316",
+        "AGY_ALLOW": "731d10586309d8ff6b6fa58d0e9e6788c03bb052e26af3eb5bd42caf50173e18",
+        "agySettingsFile": "ec74df37b6507b1ed1430ca526e2e42d94e7036c8d3dbb50d5bdf24980339bff",
+        "agyMcpFile": "9d9abbd1ef0e4029d76e97b26d0b72a9d0ff198451c26c4b887f22e555b99f92",
+        "agyPluginDir": "ecca89d1a982d08176d9d9ad9d68ab1310f32bde20f48a99917bb12247e7bc4d"
+      }
+    },
     "machine.js": {
       "from": "src/shared/machine.mjs",
       "kind": "file",
@@ -510,6 +698,26 @@
       "originalSha256": "59706b533859d5bf395eb41d43e648b4c5c9b5de5ccd7d4af4077e798296151f",
       "copySha256": "cf408713467f45fef85614fe4847af81111d9c2cf6033c82f75a7bc2f754d3ca"
     },
+    "doctor.test.mjs": {
+      "from": "src/main/doctor.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro; o resto (o runDoctor numa casa de mentira) tem os testes do novo em terminus-tests/doctor-unit.test.mjs, sobre units/doctor-core.js"
+      ],
+      "imports": [
+        "import { test } from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { classifyStatusline, commandScripts, ensureHooks, skillFor } from '../../defaults/mods/terminus/lib/doctor.js';"
+      ],
+      "only": [
+        "os arquivos que um comando de statusline roda",
+        "classificar: nenhuma, a do ZNotch, a do ZNotch na frente de outra",
+        "ganchos: o do Terminus em outro caminho (a pasta mudou) é trocado, sem repetir",
+        "a skill de cada agente sai certa também com o arquivo em CRLF (o checkout do Windows)"
+      ],
+      "originalSha256": "1825b66e9392162a701b73656cd40d4b9073256aac36e17ddf7b8e92ae1e3c83",
+      "copySha256": "f5dec9fb4b888edf9fbb514d07d6684469f42ba9eb850e452751e53091506095"
+    },
     "machine.test.mjs": {
       "from": "src/shared/machine.test.mjs",
       "kind": "file",
@@ -523,6 +731,38 @@
       "patches": [],
       "originalSha256": "929a068291bc6abef562f42be8e5ed3fb828d876687d76fc03c3ad424768bb7a",
       "copySha256": "5932f65a63b6adc921ff89ba6140682dbc4cf14f6c7d51e972af6d5b076c8ff7"
+    }
+  },
+  "assets": {
+    "skills/SKILL.md": {
+      "from": "src/main/skill/SKILL.md",
+      "kind": "raw",
+      "originalSha256": "d6794505d0a42f38dc75e6f021a7c008e6da700fba3ff38bb39b0e8a4ac06c7e",
+      "copySha256": "d6794505d0a42f38dc75e6f021a7c008e6da700fba3ff38bb39b0e8a4ac06c7e"
+    },
+    "skills/TERMINUS.md": {
+      "from": "src/main/skill/TERMINUS.md",
+      "kind": "raw",
+      "originalSha256": "d266b5c0496fa13f815fe2fbe69f51cf427ddcbeebc6442fed56af5ca9a614fe",
+      "copySha256": "d266b5c0496fa13f815fe2fbe69f51cf427ddcbeebc6442fed56af5ca9a614fe"
+    },
+    "skills/orquestracao/SKILL.md": {
+      "from": "src/main/skill/orquestracao/SKILL.md",
+      "kind": "raw",
+      "originalSha256": "e013ad0c965ebee1600a312736b7747fb0694f9c1cf9362b53758187ff815b50",
+      "copySha256": "e013ad0c965ebee1600a312736b7747fb0694f9c1cf9362b53758187ff815b50"
+    },
+    "skills/orquestracao/references/modelos.md": {
+      "from": "src/main/skill/orquestracao/references/modelos.md",
+      "kind": "raw",
+      "originalSha256": "a231a326bc829d1e300c9e986db26c7bc3b28384c78d338054c739568e2b51be",
+      "copySha256": "a231a326bc829d1e300c9e986db26c7bc3b28384c78d338054c739568e2b51be"
+    },
+    "skills/orquestracao/references/roteamento.md": {
+      "from": "src/main/skill/orquestracao/references/roteamento.md",
+      "kind": "raw",
+      "originalSha256": "364d1881c0b19b9ad0215abc0cd502d7a4ac75fd43886a795b754bbc50eabbb2",
+      "copySha256": "364d1881c0b19b9ad0215abc0cd502d7a4ac75fd43886a795b754bbc50eabbb2"
     }
   }
 }
