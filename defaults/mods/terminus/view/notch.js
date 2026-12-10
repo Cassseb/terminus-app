@@ -23,13 +23,13 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, run, nextCommand, notify, shared, setShared, settings } from "herdr";
 import { notch, notchAction, notchFit } from "terminus";
 import { IS_EN, T } from "../texts.js";
-import { limitsView, incidentBanner } from "./limits.js";
+import { limitsView, machineView, incidentBanner } from "./limits.js";
 import { totalsLine } from "./sessions.js";
 import { notchSessions, notchLimitsCompact } from "./notch-sessions.js";
 import { pendingCard } from "./card.js";
 import { triggerCard, openTrigger } from "./trigger-card.js";
 import { holdOpen } from "./attach.js";
-import { ago } from "./parts.js";
+import { ago, sessionTitle } from "./parts.js";
 import { LOOK_KEY, normalizeLook, decorateSnap } from "../look.js";
 import * as N from "./notch-calc.js";
 import { TX as BX, paletteFor, notchTheme, alpha, ring, barContent, grip, sideTab, sideHead, toastView } from "./notch-bar.js";
@@ -202,7 +202,8 @@ function onSnapshot(self, snap, cx) {
 
 /** O rascunho que não voltou à caixa, a resposta pelo número que falhou: um aviso que desce. */
 function onNotice(self, n, cx) {
-  const name = self.snap?.sessions?.find((s) => s.id === n.sessionId)?.name ?? "";
+  const found = self.snap?.sessions?.find((s) => s.id === n.sessionId);
+  const name = found ? sessionTitle(found).title : "";
   const title = n.kind === "answer" ? T.notice.answerFailed(name, n.error) : n.kind === "draft" ? (n.stashed ? T.notice.draftStashed(name) : T.notice.draftLost(name)) : null;
   if (!title) return;
   pushToast(self, { key: `n-${Date.now()}`, events: [{ kind: "info", title }] });
@@ -513,6 +514,7 @@ function fillet(color, corner, s) {
 /** O cabeçalho do cartão: quem pede e o quê, há quanto tempo, onde roda; o paginador, ir ao terminal e ×. */
 function cardHead(self, c, s, cards, index, now, narrow = false) {
   const p = s.pending;
+  const name = sessionTitle(s);
   const held = p.kind === "reply" ? p.held ?? null : null;
   const since = s.since && !(held && s.state === "busy") ? ago(s.since, now) : "";
   const fresh = !since || since === "agora" || since === "now";
@@ -531,14 +533,14 @@ function cardHead(self, c, s, cards, index, now, narrow = false) {
     .child(v_flex().flex_1().min_w(0).gap(4)
       .child(h_flex().gap(8).items_center().min_w(0).text_size(13).whitespace_nowrap()
         .child(div().size(7).flex_none().rounded_full().bg(c.amber).loop("opacity", { from: 0.35, to: 1, period: 1400 }))
-        .child(div().min_w(0).flex_shrink().truncate().font_semibold().text_color(c.text).child(s.name ?? ""))
+        .child(div().min_w(0).flex_shrink().truncate().font_semibold().text_color(c.text).child(name.title))
         .child(div().flex_none().text_color(c.text2).child(TX.verbs[N.verbOf(p)]))
         .when(!fresh, (el) => el.child(div().min_w(0).truncate().text_size(11.5).text_color(c.muted).child(`· ${TX.waitingSince(since)}`))))
       .child(h_flex().pl(15).gap(10).items_center().min_w(0).overflow_hidden().text_size(11).text_color(c.muted).whitespace_nowrap()
         .when(Boolean(where?.host), (el) => el.child(div().flex_none().child(where.host)))
         .when(Boolean(where?.terminal), (el) => el.child(h_flex().flex_none().gap(4).items_center().px(6).h(18).rounded(6).bg(alpha(c.ink, 0.055)).text_color(c.text2)
           .child(svg("mods/terminus/icons/notch-terminal.svg").size(11).text_color(c.text2)).child(String(where.terminal))))
-        .child(div().flex_none().text_color(c.dir).child(s.dirName ?? ""))
+        .when(!name.fromDir, (el) => el.child(div().flex_none().text_color(c.dir).child(s.dirName ?? "")))
         .when(Boolean(s.git), (el) => el.child(h_flex().flex_none().gap(4).items_center().text_color(c.git)
           .child(svg("mods/terminus/icons/notch-branch.svg").size(10).text_color(c.git)).child(s.git.branch)))))
     .child(tools.when(narrow, (el) => el.pl(15)).when(narrow, (el) => el.child(div().flex_1()))
@@ -706,10 +708,13 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
     },
     groups: snap.automation?.groups?.length ?? 0,
     onGroups: () => self.link?.svc?.openManager?.("groups"),
+    wide: !side,
   });
+  const machine = machineView(nt, snap, now, { compact: side });
   const limits = v_flex().id("notch-limits-in").flex_none().py(8).gap(6).on_size_change(measure("limits"))
     .when(Boolean(banner), (el) => el.child(div().px(10).child(banner)))
-    .child(side ? notchLimitsCompact(c, snap, now) : limitsView(nt, snap, now));
+    .child(side ? notchLimitsCompact(c, snap, now) : limitsView(nt, snap, now))
+    .when(Boolean(machine), (el) => el.child(machine));
   const sessions = v_flex().id("notch-sessions-in").flex_none().py(8).on_size_change(measure("sessions"))
     .when(side, (el) => el.border_t(1).border_color(c.line))
     .child(rows);

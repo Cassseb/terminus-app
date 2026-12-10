@@ -103,12 +103,15 @@ export function eventsBetween(memory, snap, now) {
   const ev = sessionEvents(memory?.sessions ?? null, sessions, now);
   const pendingIds = new Set(sessions.filter((s) => s.pending).map((s) => s.id));
   const events = ev.events.filter((e) => !pendingIds.has(e.sessionId));
+  // o nome dos avisos é o da tela (sessionTitle): "a) Sim (recomendado) (Branch) terminou" não diz qual é
+  const titles = new Map(sessions.map((s) => [s.id, sessionTitle(s).title]));
+  for (const e of events) if (titles.has(e.sessionId)) e.name = titles.get(e.sessionId);
   const keys = new Set();
   for (const s of sessions) {
     const key = s.pending?.key;
     if (!key) continue;
     keys.add(key);
-    if (memory?.pending && !memory.pending.has(key)) events.push({ kind: "pending", sessionId: s.id, name: s.name, pendingKind: s.pending.kind, at: now });
+    if (memory?.pending && !memory.pending.has(key)) events.push({ kind: "pending", sessionId: s.id, name: titles.get(s.id), pendingKind: s.pending.kind, at: now });
   }
   let limits = memory?.limits ?? null;
   const tracked = (snap.limits?.windows ?? []).filter((w) => w.id === "five_hour" || w.id === "seven_day");
@@ -124,7 +127,7 @@ export function eventsBetween(memory, snap, now) {
     if (!s.stuck?.since) continue;
     const k = `${s.id}|${s.stuck.since}`;
     stuck.add(k);
-    if (memory?.stuck && !memory.stuck.has(k)) events.push({ kind: "stuck", sessionId: s.id, name: s.name, since: s.stuck.since, at: now });
+    if (memory?.stuck && !memory.stuck.has(k)) events.push({ kind: "stuck", sessionId: s.id, name: titles.get(s.id), since: s.stuck.since, at: now });
   }
   // dez minutos antes de a janela de 5 h reiniciar, com alguma sessão aberta (uma vez por reinício)
   let resetKey = memory?.resetKey ?? null;
@@ -256,6 +259,43 @@ export function radiusOf(layout, phase) {
 export function springOf(growing, row) {
   if (!growing) return { response: 330, damping: 1 };
   return row ? { response: 420, damping: 0.8 } : { response: 460, damping: 0.78 };
+}
+
+// ── O nome da sessão na tela ──────────────────────────────────────────────────────────────────────
+// O Electron dá o nome assim: o apelido seu → o nome da sessão (o título que o Claude Code dá pela primeira
+// mensagem) → a pasta (snapshot.mjs; main.mjs, markSessions), e mostra a pasta e o branch ao lado, na mesma
+// linha. Ele não mexe no título. O dono (09/12): o título que vem de uma RESPOSTA confunde — "a) Sim
+// (recomendado) (Branch)". Então, só na tela (lib/ e o retrato ficam como o Electron os faz): sai o "(Branch)" /
+// "(Branch 2)" que o Claude Code põe na conversa ramificada, e o título que é a resposta de um cartão ("a) …",
+// "1) …", "… (recomendado)") dá lugar à pasta. O título inteiro fica na dica (`full`).
+const BRANCH_MARK = /\s*\(Branch(?:\s+\d+)?\)\s*$/i;
+const ANSWER_LIKE = /^\s*(?:\(?[a-z]\)|\d{1,2}\))\s|\((?:recomendad[oa]|recommended)\)/i;
+
+/**
+ * @param {{ name?: string, baseName?: string | null, dirName?: string } | null} s
+ * @returns {{ title: string, full: string, nick: boolean, fromDir: boolean }} `fromDir`: o título já é a pasta
+ *   (a linha não a repete ao lado)
+ */
+export function sessionTitle(s) {
+  const full = String(s?.name ?? "");
+  const dir = String(s?.dirName ?? "");
+  // o apelido que você deu (engine.js guarda o nome de antes em baseName): vale como está
+  if (s?.baseName) return { title: full, full: `${full} — ${s.baseName}`, nick: true, fromDir: false };
+  const clean = full.replace(BRANCH_MARK, "").trim();
+  if (!clean || ANSWER_LIKE.test(clean)) return { title: dir || clean || full, full, nick: false, fromDir: Boolean(dir) };
+  return { title: clean, full, nick: false, fromDir: clean === dir };
+}
+
+/** A sessão pede você: uma pendência (pergunta, permissão…) ou o "esperando você" do Claude Code. */
+export const asksYou = (s) => Boolean(s?.pending) || s?.state === "waiting";
+const rankOf = (s) => (asksYou(s) ? 0 : s.state === "busy" ? 1 : 2);
+
+/**
+ * As sessões na ordem do Electron: quem pede você, quem trabalha, as paradas; entre iguais, a ordem do retrato
+ * (estável: a lista não se embaralha a cada turno).
+ */
+export function orderSessions(list) {
+  return (list ?? []).map((s, i) => ({ s, i })).sort((a, b) => rankOf(a.s) - rankOf(b.s) || a.i - b.i).map((x) => x.s);
 }
 
 /** O nome do agente da pendência, para os verbos do cabeçalho do cartão. */

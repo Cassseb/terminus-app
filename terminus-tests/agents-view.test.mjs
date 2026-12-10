@@ -57,7 +57,8 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 
 const C = await import('../defaults/mods/terminus/view/agents-calc.js');
 const { agentLimits, sessionLimitChips } = await import('../defaults/mods/terminus/view/agent-limits.js');
-const { sessionsView } = await import('../defaults/mods/terminus/view/sessions.js');
+const { sessionsView, attentionView } = await import('../defaults/mods/terminus/view/sessions.js');
+const { limitsView } = await import('../defaults/mods/terminus/view/limits.js');
 const { T } = await import('../defaults/mods/terminus/texts/agents.js');
 const { codexSession, opencodeSession, agyAccounts } = await import('../defaults/mods/terminus/lib/agents/sessions.js');
 const { parseRollout } = await import('../defaults/mods/terminus/lib/agents/codex.js');
@@ -170,7 +171,7 @@ test('o desenho: o cartão da conta com a etiqueta, o plano e as janelas; a barr
   assert.equal(node(chips[0]).props.id, `session-${F.ID}-lim-five_hour`);
 });
 
-test('a coluna das sessões: a etiqueta do Codex, os tokens, os limites dele em cima, e o cartão responde pela parte agents', async () => {
+test('o painel: os limites do Codex no bloco dos limites, a etiqueta e os tokens na linha, e o cartão (no alto) responde pela parte agents', async () => {
   const s = codex();
   s.pending = { ...s.pending, kind: 'reply' };
   s.where = { terminal: 't1', canAnswer: true };
@@ -181,12 +182,17 @@ test('a coluna das sessões: a etiqueta do Codex, os tokens, os limites dele em 
     answer: async (...a) => (claudeAnswers.push(a), { ok: true }),
     request: async (op, payload) => (calls.push({ op, payload }), { ok: true }),
   };
-  const el = sessionsView(t, snap, NOW, actions);
-  const words = texts(el);
-  assert.ok(words.includes(T.section), 'os limites dos outros agentes, em cima');
-  assert.ok(byId(el, `session-${F.ID}-agent`), 'a etiqueta do agente na linha');
+  // o dono (09/12): limites, máquina e sessões cada um no seu bloco, e o que pede você no alto
+  const limits = limitsView(t, { ...snap, limits: { windows: [], others: [] } }, NOW);
+  assert.ok(texts(limits).includes(T.section), 'os limites dos outros agentes, no bloco dos limites');
+  const list = sessionsView(t, snap, NOW, actions);
+  const words = texts(list);
+  assert.ok(!words.includes(T.section), 'não mais no meio das sessões');
+  assert.ok(byId(list, `session-${F.ID}-agent`), 'a etiqueta do agente na linha');
   assert.ok(words.includes('96.0k tok'));
-  assert.ok(byId(el, `card-${F.ID}`), 'o cartão da pergunta do fim do turno');
+  assert.equal(byId(list, `card-${F.ID}`), null, 'o cartão não fica no meio da lista');
+  const el = attentionView(t, snap, NOW, actions);
+  assert.ok(byId(el, `card-${F.ID}`), 'o cartão da pergunta do fim do turno, no bloco de cima');
   // responder: o pedido vai para a parte agents, não para o answer do Claude Code
   const input = byId(el, `c-${F.ID}-f-reply`);
   assert.ok(input, 'a caixa da resposta');

@@ -32,3 +32,9 @@ test('quieto: sessão numa aba do Terminus (o app avisa), Electron aberto, sess�
   assert.deepEqual(noticesBetween(p2, n2), []);
   assert.deepEqual(noticesBetween(null, n2), []);
 });
+
+test('o nome do aviso é o da tela: sem o "(Branch)", e a pasta no lugar do título que é a resposta de um cartão', () => {
+  const prev = { sessions: [{ id: 'a', name: 'a) Sim (recomendado) (Branch)', dirName: 'terminus-herdr', state: 'busy', where: fora }, { id: 'b', name: 'como está a CI do app? (Branch 2)', dirName: 'app', state: 'busy', where: fora }, { id: 'c', state: 'busy', where: fora }] };
+  const next = { sessions: prev.sessions.map((s) => ({ ...s, state: 'idle' })) };
+  assert.deepEqual(noticesBetween(prev, next).map((n) => n.name), ['terminus-herdr', 'como está a CI do app?', 'c']);
+});

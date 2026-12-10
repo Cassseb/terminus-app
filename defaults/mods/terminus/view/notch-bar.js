@@ -9,6 +9,7 @@ import { fmtReset, rateTier } from "../fmt.js";
 import { fmtTok, ctxTier, splitModelLabel, fmtDuration } from "../lib/format.js";
 import { effectivePace } from "../lib/pace.js";
 import { groupColor } from "./groups-calc.js";
+import { alpha, paletteFor } from "./parts.js";
 
 // Os textos da barra, nas duas línguas.
 export const TX = IS_EN
@@ -103,44 +104,9 @@ export const TX = IS_EN
       groupTip: (name, leader) => `grupo “${name}”${leader ? " — esta sessão é a líder" : ""}`,
     };
 
-// ── A paleta do Electron (styles.css), no escuro e no claro ────────────────────────────────────────
-const MODES = { auto: "#ffba54", default: "#a8a8ba", plan: "#54cec2", acceptEdits: "#b692ff", bypassPermissions: "#ff6c6c", other: "#96b4e6" };
-const DARK = {
-  dark: true,
-  body: "#000000", ink: "#ffffff", text: "#ededf2", text2: "#b9b9c8", muted: "#7d7d94", faint: "#55556a", bed: "#0b0b0e",
-  dir: "#aaaad2", git: "#e6aa46", dirty: "#ff7d5f", tok: "#b9b9de", tokLabel: "#76769e", reset: "#8787a5",
-  opus: "#cc8cff", sonnet: "#5acdff", haiku: "#69de8a", other: "#cdcdd2", thinking: "#a89ade", fast: "#ff8020",
-  fiveLabel: "#69beff", weekLabel: "#ffb24c", lowBlue: "#4e9cff", lowGreen: "#40cc68", mid: "#ebba30", high: "#ec4848",
-  amber: "#f6c040", green: "#54d680", violet: "#ba98ff", teal: "#7cd0bc", claude: "#d97757",
-  effort: { low: "#9191a5", medium: "#60b0f4", high: "#ffa442", xhigh: "#ff7474", max: "#f258cc", ultracode: "#ca9cff" },
-  modes: MODES, a: { raise: 0.028, line: 0.06, line2: 0.09 },
-};
-const LIGHT = {
-  dark: false,
-  body: "#f8f8fa", ink: "#141420", text: "#1c1c22", text2: "#3d3d4a", muted: "#6c6c7e", faint: "#9a9aad", bed: "#e8e8ee",
-  dir: "#484880", git: "#a86800", dirty: "#d24828", tok: "#464670", tokLabel: "#70708e", reset: "#64647e",
-  opus: "#8440ce", sonnet: "#007cc4", haiku: "#1a9246", other: "#50505c", thinking: "#6856ba", fast: "#d65c00",
-  fiveLabel: "#1274d8", weekLabel: "#c47600", lowBlue: "#2276e2", lowGreen: "#1c9e48", mid: "#c48c00", high: "#d43030",
-  amber: "#c48800", green: "#1c9e50", violet: "#764ee2", teal: "#148a76", claude: "#c2603e",
-  effort: { low: "#6c6c80", medium: "#1274ce", high: "#c46a00", xhigh: "#cc3838", max: "#ba2492", ultracode: "#7442da" },
-  modes: MODES, a: { raise: 0.035, line: 0.08, line2: 0.12 },
-};
-
-/** `#rrggbb` com transparência. */
-export const alpha = (hex, a) => `${String(hex).slice(0, 7)}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0")}`;
-
-function isDark(hex) {
-  const m = /^#?([0-9a-f]{6})/i.exec(String(hex ?? ""));
-  if (!m) return true;
-  const n = parseInt(m[1], 16);
-  return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) < 128;
-}
-
-/** As cores do notch: as do Electron, escuras ou claras conforme o fundo do tema do app. */
-export function paletteFor(t) {
-  const p = isDark(t?.background) ? DARK : LIGHT;
-  return { ...p, raise: alpha(p.ink, p.a.raise), line: alpha(p.ink, p.a.line), line2: alpha(p.ink, p.a.line2), track: alpha(p.ink, 0.08), hover: alpha(p.ink, 0.08) };
-}
+// A paleta do Electron (styles.css), a transparência e a escolha escuro/claro moram em parts.js (as vistas do
+// painel e do notch as dividem); daqui saem com o mesmo nome, para quem já as importava.
+export { alpha, paletteFor };
 
 /**
  * Um tema do app com as cores do notch, para as peças que desenham com `theme()` (o cartão de responder,

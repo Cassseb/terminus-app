@@ -1,12 +1,14 @@
-// O painel do Terminus: os limites de uso em cima e as sessões do Claude Code embaixo.
+// O painel do Terminus, na ordem do Electron: o que pede você (as perguntas e o gatilho a confirmar), os limites,
+// a máquina e as sessões, cada um no seu bloco. O layout principal nasce SEM ele (o dono, 09/12: a superfície é o
+// notch); o botão "Terminus" da barra de abas o abre para quem quiser.
 // O motor de dados (store.js) entrega o "retrato"; esta tela só o desenha.
 // É também o roteador das cópias do mod, por props().surface: "panel" (este painel, o padrão),
 // "manager" (a janela do gerenciador, manager.js) e "notch" (a janela por cima de todos os programas,
 // view/notch.js; src/terminus_notch.rs a abre com props { notch: true }).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, window, props, nextCommand, shared, setShared } from "herdr";
-import { surfaceOf } from "./service.js";
+import { theme, window, props, nextCommand, shared, setShared, run } from "herdr";
+import { surfaceOf, currentService } from "./service.js";
 import { managerSurface } from "./manager.js";
 import { createLookStore, decorateSnap } from "./look.js";
 import { viewSwitch, settingsButton } from "./view/view-switch.js";
@@ -14,8 +16,8 @@ import { panelMaestroBox, maestroPinned } from "./view/maestro-box.js";
 // Para ver sem o motor (retrato de amostra): trocar "./store.js" por "./dev-store.js" na linha abaixo.
 import { start, connect, openManager } from "./store.js";
 import { T } from "./texts.js";
-import { limitsView, incidentBanner } from "./view/limits.js";
-import { sessionsView, totalsLine } from "./view/sessions.js";
+import { limitsView, machineView, incidentBanner } from "./view/limits.js";
+import { attentionView, sessionsView, totalsLine } from "./view/sessions.js";
 import { notchSurface, notchButton } from "./view/notch.js";
 
 // Quanto tempo o aviso do rascunho fica à vista.
@@ -47,7 +49,8 @@ export default class Terminus extends View {
     );
     this.leave = engine.leave;
     // O cartão responde por aqui; o cx do init dura (é o que espera entre as teclas).
-    this.actions = { answer: (id, answer) => engine.answer(id, answer, cx) };
+    // O clique na linha leva ao terminal da sessão (o jump do Electron): a aba dela no app.
+    this.actions = { answer: (id, answer) => engine.answer(id, answer, cx), go: (s) => goTerminal(s) };
     // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`), "terminus.manager", "terminus.op {…}":
     // a mesma tecla chega a cada cópia à vista, e o serviço a atende uma vez só (store.js, service.js).
     cx.spawn(async (cx) => {
@@ -76,20 +79,26 @@ export default class Terminus extends View {
     const pinned = Boolean(snap?.maestro) && maestroPinned("mb-panel");
     const showLimits = look.view !== "sessions" && !pinned;
     const showSessions = look.view !== "limits" && !pinned;
+    // os blocos na ordem do Electron: o que pede você, os limites, a máquina, as sessões (o dono, 09/12)
+    const attention = snap && !pinned ? attentionView(t, snap, now, this.actions) : null;
+    const machine = snap && showLimits ? machineView(t, snap, now, { compact: true }) : null;
     return v_flex().id("terminus").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, (el) => el.text_size(12.5))
         .when(!bare, (el) => el.border_b(1).border_color(t.border))
         .child((bare ? div().font_medium() : div().font_semibold()).child(T.title))
-        .when(Boolean(snap?.account), (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(snap.account)))
+        // a conta fica no título dos limites (como no Electron); sem os limites à vista, aqui
+        .when(Boolean(snap?.account) && !showLimits, (el) => el.child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(snap.account)))
         .child(div().flex_1())
         .when(Boolean(notchToggle), (el) => el.child(notchToggle)))
       .child(snap
-        ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().py(6).gap(4)
-          .when(Boolean(banner), (el) => el.child(div().px(8).pb(4).child(banner)))
-          .when(Boolean(notice), (el) => el.child(div().mx(8).mb(4).px(10).py(6).rounded(6).border_1().border_color(t.blocked).text_size(12).child(notice)))
-          .when(showLimits, (el) => el.child(limitsView(t, snap, now)))
+        ? v_flex().id("terminus-scroll").flex_1().min_h(0).overflow_y_scrollbar().pt(10).pb(12).gap(16)
+          .when(Boolean(banner), (el) => el.child(div().px(8).child(banner)))
+          .when(Boolean(notice), (el) => el.child(div().mx(8).px(10).py(6).rounded(8).border_1().border_color(t.blocked).text_size(12).child(notice)))
+          .when(Boolean(attention), (el) => el.child(attention))
+          .when(showLimits, (el) => el.child(limitsView(t, snap, now, { compact: true })))
+          .when(Boolean(machine), (el) => el.child(machine))
           .when(showSessions, (el) => el.child(sessionsView(t, snap, now, this.actions)))
           .when(Boolean(snap.maestro), (el) => el.child(div().px(8).pt(4).child(panelMaestroBox(t, snap, now))))
         : div().flex_1().p(14).text_size(12).text_color(t.dim).child(T.loading))
@@ -110,6 +119,16 @@ export default class Terminus extends View {
   // A cópia saiu (a janela fechou, o painel saiu do layout): o serviço passa o trabalho a outra na hora.
   async close() {
     (this.screen?.leave ?? this.leave)?.();
+  }
+}
+
+// Leva ao terminal da sessão: a aba onde ela roda (term.js acha pelo pid e pela pasta); sem aba, nada.
+function goTerminal(s) {
+  try {
+    const address = currentService()?.io?.term?.terminalOf(s) ?? null;
+    if (address) run("pane.focus", { terminal: address });
+  } catch (e) {
+    console.log(`terminus: ir ao terminal de ${s?.id}: ${e?.message ?? e}`);
   }
 }
 

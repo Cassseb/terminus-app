@@ -232,6 +232,22 @@ test('planOrganize: o nome da aba vira o da sessão e o líder vai para a frente
   assert.deepEqual(r.plan.map((p) => p.sessionId), ['sL', 'sB', 'sC']);
 });
 
+test('planOrganize: o nome da aba é o da tela — sem o "(Branch)", a pasta no lugar do título que é resposta, o apelido', () => {
+  const o = organizeScene();
+  // o dono (09/12): "a) Sim (recomendado) (Branch)" como nome de aba não diz qual sessão é
+  const sessions = [
+    { id: 'sL', name: 'a) Sim (recomendado) (Branch)', dirName: 'terminus-herdr', state: 'idle' },
+    { id: 'sB', name: 'como está a CI do app? (Branch 2)', dirName: 'app', state: 'idle' },
+    { id: 'sC', name: 'Orion — agenda', baseName: 'orion02', dirName: 'orion', state: 'idle' },
+    { id: 'sX', name: 'outra', state: 'idle' },
+  ];
+  const r = planOrganize({ groups: [o.g], sessions, terminalOf: o.terminalOf, panes: o.panes, spaces: o.spaces });
+  const by = Object.fromEntries(r.plan.map((p) => [p.sessionId, p]));
+  assert.deepEqual([by.sL.to, by.sL.name], ['terminus-herdr', 'terminus-herdr']);
+  assert.equal(by.sB.to, 'como está a CI do app?');
+  assert.equal(by.sC.to, 'Orion — agenda', 'o apelido vale como está');
+});
+
 test('planOrganize: sessão ocupada, fechada ou fora das abas fica como está, e a ordem do espaço dela não se mexe', () => {
   const o = organizeScene({ blocked: { sB: 'waiting' } });
   let r = planOrganize({ groups: [o.g], sessions: o.sessions, terminalOf: o.terminalOf, panes: o.panes, spaces: o.spaces, blocked: o.blocked });

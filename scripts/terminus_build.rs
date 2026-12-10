@@ -183,9 +183,15 @@ const terminusDecor = (id) => (shared("terminus.decor")?.tabs ?? {})[id] ?? null
 ];
 // ── G2 end ─────────────────────────────────────────────────────────────────────────────────────────
 
-/// The main layout with the Terminus panel first in its right-hand stack,
-/// shown: written to OUT_DIR/terminus/layouts/main.json, which src/brand.rs
-/// includes (upstream's file as it is with `upstream-names`).
+// `terminus_panel_shown(target_os)`: the rule src/brand.rs's test checks too.
+include!("terminus_panel.rs");
+
+/// The main layout with the Terminus panel first in its right-hand stack. On
+/// Windows and macOS the stack stays closed as upstream ships it: the notch is
+/// Terminus's surface, and the tab bar's Terminus button opens the panel. Where
+/// there is no notch (Linux) the panel is shown. Written to
+/// OUT_DIR/terminus/layouts/main.json, which src/brand.rs includes (upstream's
+/// file as it is with `upstream-names`).
 pub fn layouts() {
     println!("cargo:rerun-if-changed=defaults/layouts/main.json");
     let text = std::fs::read_to_string("defaults/layouts/main.json").unwrap();
@@ -205,8 +211,10 @@ pub fn layouts() {
     let body = node(&mut layout, "panel-body").expect("terminus_build: main.json has no panel-body stack");
     body["children"].as_array_mut().expect("panel-body has children").insert(0, serde_json::json!({ "id": "terminus", "type": "block", "content": { "mod": "terminus" } }));
     body["active"] = "terminus".into();
-    let panel = node(&mut layout, "panel").expect("terminus_build: main.json has no panel column");
-    panel["hidden"] = false.into();
+    if terminus_panel_shown(&std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default()) {
+        let panel = node(&mut layout, "panel").expect("terminus_build: main.json has no panel column");
+        panel["hidden"] = false.into();
+    }
     std::fs::write(out.join("main.json"), serde_json::to_string_pretty(&layout).unwrap() + "\n").unwrap();
 }
 
