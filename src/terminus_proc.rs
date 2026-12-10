@@ -516,14 +516,20 @@ mod tests {
 
     #[test]
     fn a_process_that_ended_is_not_alive() {
+        // o filho espera a entrada: dá para ler o início dele vivo; fechada a entrada, ele sai
         #[cfg(windows)]
-        let mut child = Command::new(format!("{}\\System32\\cmd.exe", std::env::var("SystemRoot").unwrap())).args(["/d", "/c", "exit 0"]).spawn().unwrap();
+        let mut child = Command::new(format!("{}\\System32\\cmd.exe", std::env::var("SystemRoot").unwrap())).args(["/d", "/c", "set /p x="]).stdin(Stdio::piped()).spawn().unwrap();
         #[cfg(unix)]
-        let mut child = Command::new("/bin/sh").args(["-c", "exit 0"]).spawn().unwrap();
+        let mut child = Command::new("/bin/sh").args(["-c", "read x"]).stdin(Stdio::piped()).spawn().unwrap();
         let pid = child.id();
+        let before = process_tree(&[pid])[pid.to_string()].clone();
+        assert_eq!(before["alive"], true, "{before}");
+        drop(child.stdin.take());
         child.wait().unwrap();
         drop(child);
-        assert_eq!(process_tree(&[pid])[pid.to_string()]["alive"], false);
+        let after = process_tree(&[pid])[pid.to_string()].clone();
+        // o Windows reaproveita logo o pid de quem saiu (os testes rodam juntos e abrem processos): vivo, só se for outro
+        assert!(after["alive"] == false || after["start"] != before["start"], "{before} -> {after}");
     }
 
     #[test]

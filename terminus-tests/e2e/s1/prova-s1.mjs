@@ -298,7 +298,9 @@ async function prova() {
   check('as preferências são as da aba Ajustes (machine e machineAlerts, via svc.look)', prefs?.show === true && prefs?.alerts === true, prefs);
   check('nada de erro da parte no log do app', !appLines().some((l) => /máquina: (não medi|não li|este app não tem)/.test(l)), appLines().filter((l) => /máquina/.test(l)));
 
-  // 4. as fotos: o painel (os limites, o bloco da máquina e as sessões) e a aba Máquina do gerenciador
+  // 4. as fotos: o painel (os limites, o bloco da máquina e as sessões) e a aba Máquina do gerenciador. O gráfico da aba
+  // precisa de pontos (um a cada 30 s): antes, uns três.
+  await waitFor(async () => (((await op('machine.view'))?.history?.length ?? 0) >= 3 ? true : null), 100_000, 5000);
   fs.mkdirSync(FOTOS, { recursive: true });
   const fotos = {};
   // a janela fica à vista só o tempo das fotos; o `fecha` vem em seguida
