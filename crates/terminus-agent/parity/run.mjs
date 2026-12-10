@@ -2,7 +2,8 @@
 // as mesmas entradas no .cjs original (Node) e no binário, e as saídas
 // comparadas byte a byte — o stdout, o código de saída, o stop.log (sem a hora
 // de cada linha) e as linhas que o canal do correio recebeu (sem o pid, que é
-// de cada processo).
+// de cada processo). A statusline, a corrente e a linha do agy (S6b) estão em
+// statusline.mjs: o stdout, o código, o retrato e o cache do status.
 //
 //   node crates/terminus-agent/parity/run.mjs target/debug/terminus-agent[.exe]
 //   node crates/terminus-agent/parity/run.mjs --node   (o Node dos dois lados: confere o próprio roteiro)
@@ -22,6 +23,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { statuslineParity } from './statusline.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const electron = path.join(here, 'electron');
@@ -491,6 +493,9 @@ if (!selfTest) {
   check('mcp: uma resposta grande acentuada chega inteira, sem U+FFFD', text === 'é'.repeat(40000), `${text?.length} caracteres, U+FFFD: ${text?.includes('\uFFFD')}`);
 }
 await relay.close();
+
+// ---- statusline, statusline --chain, statusline --status-fetch e agy-feed (S6b) ----
+await statuslineParity({ agentBin, selfTest, root, baseEnv, same, check });
 
 if (!selfTest) {
   const v = spawnSync(agentBin, ['--version'], { encoding: 'utf8' });
