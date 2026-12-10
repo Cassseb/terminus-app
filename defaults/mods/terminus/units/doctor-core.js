@@ -25,8 +25,8 @@
 // O CONTRATO COM O terminus-agent (crates/terminus-agent, S6a; a statusline e o agy na S6b):
 //   achado em: config.json `agent` → a instalação (Windows: %LOCALAPPDATA%\Programs\terminus\terminus-agent.exe; Mac:
 //   /Applications/Terminus.app/Contents/MacOS/terminus-agent) → ao lado do terminus que roda (processList);
-//   `terminus-agent --version` → "terminus-agent X.Y.Z"; `--help` lista o que ele faz (mcp, hook role, hook stop e,
-//   quando vier, statusline e agy-feed): o doutor só aponta um lançador para o que ele sabe fazer.
+//   `terminus-agent --version` → "terminus-agent X.Y.Z"; `--help` lista o que ele faz (mcp, hook role, hook stop,
+//   statusline [--chain] e agy-feed — estes dois desde a S6b): o doutor só aponta um lançador para o que ele sabe fazer.
 //   <dados>/relay/run.cmd|sh        → terminus-agent mcp
 //   <dados>/hooks/terminus-hook-start|prompt.cmd|sh → o texto ao lado (type/cat) + terminus-agent hook role start|prompt
 //   <dados>/hooks/terminus-hook-stop.cmd|sh          → terminus-agent hook stop
