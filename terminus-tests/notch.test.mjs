@@ -333,6 +333,40 @@ test('o painel do notch: as sessões enxutas — quem pede você primeiro, depoi
   assert.match(texts(el).join(' '), /Qual cor|Verde ou azul/, 'e o cartão desce');
 });
 
+test('o painel do notch: a máquina no bloco dela, depois dos limites, com o estado à parte do painel da janela', () => {
+  const m = mount();
+  const snap = snapWith([session('parada')]);
+  snap.machine = {
+    at: Date.now(),
+    worst: 'warn',
+    headline: 'compromisso em 92%',
+    mem: { usedPct: 62, availMB: 12288, totalMB: 32768, level: 'ok' },
+    commit: { pct: 92, usedMB: 36800, limitMB: 40000, level: 'warn' },
+    swap: null,
+    disks: [{ name: 'C:', freeMB: 204800, totalMB: 512000, usedPct: 60, level: 'ok' }],
+    cpu: null,
+    history: [],
+  };
+  m.give(snap);
+  let el = m.draw();
+  m.timers.length = 0;
+  find(el, (n) => n.props.id === 'notch-body').on.on_hover(true, m.cx);
+  m.timers.find((x) => x.once).fn(m.cx);
+  el = m.draw();
+  const column = find(el, (n) => n.props.id === 'notch-limits-in');
+  assert.ok(column, 'o painel abriu, com a coluna dos limites');
+  // o bloco é o último da coluna dos limites (depois das fichas)
+  const block = node(column.kids[column.kids.length - 1]);
+  assert.equal(block?.props.id, 'terminus-machine', 'a máquina na coluna dos limites, como o MachineBlock do Electron');
+  const inBlock = (id) => find(column.kids[column.kids.length - 1], (n) => n.props.id === id);
+  assert.ok(inBlock('machine-card-notch-reveal'), 'o cartão do notch, com os ids dele');
+  assert.ok(inBlock('machine-tile-commit-notch'), 'os recursos à vista');
+  assert.ok(texts(column.kids[column.kids.length - 1]).includes('compromisso em 92%'), 'a pílula com a nota do que aperta');
+  // sem amostra (ou "Mostrar no painel" desligado), o bloco some
+  m.give({ ...snap, machine: null });
+  assert.equal(find(m.draw(), (n) => n.props.id === 'terminus-machine'), null);
+});
+
 test('o notch na lateral (404 px): o cartão desce da aba, e o cabeçalho põe as ferramentas embaixo (nada se sobrepõe)', () => {
   world.state = { ...world.state, layout: 'side' };
   try {

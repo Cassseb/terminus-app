@@ -206,11 +206,15 @@ export function limitsView(t, snap, now, opts = {}) {
   return box;
 }
 
-/** O bloco da máquina (o MachineBlock do Electron), entre os limites e as sessões; null enquanto não há o que mostrar. */
+/**
+ * O bloco da máquina (o MachineBlock do Electron), entre os limites e as sessões; null enquanto não há o que mostrar.
+ * O título do bloco diz "Máquina", e o cartão vem sem o dele. `where`: a superfície ("panel", "notch"), que guarda o
+ * aberto/fechado e as medidas do cartão à parte.
+ */
 export function machineView(t, snap, now, opts = {}) {
   let card = null;
   try {
-    card = machineCard(t, { snap, now }, null, { compact: Boolean(opts.compact) });
+    card = machineCard(t, { snap, now }, null, { compact: Boolean(opts.compact), where: opts.where ?? "panel", titled: false });
   } catch (e) {
     console.log(`terminus: a máquina falhou: ${e?.message ?? e}`);
   }

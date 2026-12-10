@@ -710,7 +710,7 @@ function panelView(self, c, nt, st, snap, now, layout, { width, height }) {
     onGroups: () => self.link?.svc?.openManager?.("groups"),
     wide: !side,
   });
-  const machine = machineView(nt, snap, now, { compact: side });
+  const machine = machineView(nt, snap, now, { compact: side, where: "notch" });
   const limits = v_flex().id("notch-limits-in").flex_none().py(8).gap(6).on_size_change(measure("limits"))
     .when(Boolean(banner), (el) => el.child(div().px(10).child(banner)))
     .child(side ? notchLimitsCompact(c, snap, now) : limitsView(nt, snap, now))

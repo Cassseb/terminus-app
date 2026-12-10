@@ -63,30 +63,6 @@ export const chartSpanMin = (history) => (history?.length ? Math.round((history[
 /** As séries que têm algum valor no histórico. */
 export const chartSeries = (history) => SERIES.filter((s) => (history ?? []).some((p) => p[s.key] != null));
 
-/**
- * A linha de uma série em segmentos de px: um por ponto, indo do ponto anterior até o dele (uma coluna
- * é um pedaço vertical contínuo, sem buraco entre as colunas). `null` onde falta valor.
- * @param {Array<number | null | undefined>} values de 0 a 100
- * @param {number} H altura do gráfico em px
- * @returns {Array<{ top: number, h: number } | null>}
- */
-export function lineSegments(values, H, thick = 2) {
-  const y = (v) => H - (Math.max(0, Math.min(100, v)) / 100) * H;
-  let prev = null;
-  return values.map((v) => {
-    if (v == null) {
-      prev = null;
-      return null;
-    }
-    const a = y(v);
-    const b = prev == null ? a : y(prev);
-    prev = v;
-    const top = Math.max(0, Math.min(a, b) - thick / 2);
-    const h = Math.min(H - top, Math.abs(a - b) + thick);
-    return { top: Math.round(top * 10) / 10, h: Math.round(h * 10) / 10 };
-  });
-}
-
 /** O y (px) de uma linha horizontal em v%. */
 export const yOf = (v, H) => Math.round((H - (Math.max(0, Math.min(100, v)) / 100) * H) * 10) / 10;
 

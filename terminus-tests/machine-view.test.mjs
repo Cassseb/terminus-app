@@ -16,8 +16,9 @@ function el(kind) {
     get(_t, prop) {
       if (typeof prop === 'symbol' || prop === 'then') return undefined;
       if (prop === '__node') return node;
-      if (prop === 'child') return (c) => { if (c === null || c === undefined) throw new Error('child(null)'); if (c !== false) node.kids.push(c); return proxy; };
-      if (prop === 'children') return (cs) => { for (const c of cs) { if (c === null || c === undefined) throw new Error('children([null])'); if (c !== false) node.kids.push(c); } return proxy; };
+      // como o de verdade: child(null) e um booleano não são elemento (o app lança, ou escreve "false")
+      if (prop === 'child') return (c) => { if (c === null || c === undefined || typeof c === 'boolean') throw new Error('child(' + c + ')'); node.kids.push(c); return proxy; };
+      if (prop === 'children') return (cs) => { for (const c of cs) { if (c === null || c === undefined || typeof c === 'boolean') throw new Error('children([' + c + '])'); node.kids.push(c); } return proxy; };
       if (prop === 'when') return (cond, fn) => (cond ? fn(proxy) : proxy);
       if (prop === 'transition' || prop === 'spring') return (p) => { node.motion.push(p); return proxy; };
       if (prop === 'hover' || prop === 'active' || prop === 'focus') return () => proxy;
@@ -33,6 +34,20 @@ export const v_flex = () => el('v_flex');
 export const svg = (p) => { const e = el('svg'); e.__node.props.src = p; return e; };
 export const InputState = {};
 export const Input = {};
+// o PathBuilder guarda os passos; window.paint_path devolve um elemento com o traço e a cor
+function builder(o) {
+  const b = {
+    move_to: (x, y) => (o.ops.push(['M', x, y]), b),
+    line_to: (x, y) => (o.ops.push(['L', x, y]), b),
+    dash_array: (d) => ((o.dash = d), b),
+    close: () => (o.ops.push(['Z']), b),
+    build: () => ({ kind: o.kind, width: o.width, dash: o.dash ?? null, ops: [...o.ops] }),
+  };
+  return b;
+}
+export const PathBuilder = { stroke: (width) => builder({ kind: 'stroke', width, ops: [] }), fill: () => builder({ kind: 'fill', ops: [] }) };
+globalThis.__paths = 0;
+globalThis.window = { paint_path(path, color) { globalThis.__paths += 1; const e = el('path'); e.__node.props.path = path; e.__node.props.color = color; return e; } };
 `;
 // o herdr e o terminus de mentira: view/limits.js (o bloco da máquina no painel compacto) os importa
 const HERDR = `
@@ -59,6 +74,7 @@ const { machineCard } = await import('../defaults/mods/terminus/view/machine-car
 const screen = await import('../defaults/mods/terminus/view/machine-screen.js');
 const { machineScreen } = screen;
 const calc = await import('../defaults/mods/terminus/view/machine-calc.js');
+const ui = await import('../defaults/mods/terminus/view/machine-ui.js');
 const { byLanguage } = await import('../defaults/mods/terminus/texts/machine.js');
 const { createMachine } = await import('../defaults/mods/terminus/units/machine-core.js');
 const { limitsView, machineView } = await import('../defaults/mods/terminus/view/limits.js');
@@ -166,17 +182,26 @@ test('as notas: o pior nível primeiro, na língua da tela', async () => {
   assert.deepEqual(calc.notesOf((await machineSnap()).machine, P), []);
 });
 
-test('o gráfico: um segmento por ponto, ligado ao anterior, sem buraco nas colunas', () => {
-  const H = 100;
-  const segs = calc.lineSegments([10, 10, 60, null, 90], H, 2);
-  assert.equal(segs.length, 5);
-  // 10% fica a 90 px do topo; a linha de 2 px sai um pouco acima do ponto
-  assert.deepEqual(segs[0], { top: 89, h: 2 });
-  // do 10 ao 60 a coluna cobre o salto inteiro (de 40 a 90 px)
-  assert.equal(segs[2].top, 39);
-  assert.equal(segs[2].h, 52);
-  assert.equal(segs[3], null, 'sem valor, sem traço');
-  assert.deepEqual(segs[4], { top: 9, h: 2 }, 'depois de um buraco recomeça sem ligar ao anterior');
+test('a linha: os pontos do Spark do Electron (x pela posição, 1 px de folga), os vazios de fora; em % na caixa que estica', () => {
+  // 60 × 14 como o Spark: x = i/(n−1)·60, y = 14 − 1 − v/100·12
+  assert.deepEqual(ui.tracePoints([0, 50, null, 100], 60, 14), [[0, 13], [20, 7], [60, 1]]);
+  // sem largura (o gráfico da aba, que estica), x em % e sem folga
+  assert.deepEqual(ui.tracePoints([10, 90], null, 100, 0), [['0%', 90], ['100%', 10]]);
+  assert.equal(ui.tracePoints([5, null], 60, 14), null, 'um ponto só não faz linha');
+  assert.equal(ui.tracePoints([], 60, 14), null);
+  // o traço: um elemento só, do tamanho da caixa, refeito só quando os pontos mudam
+  const before = globalThis.__paths;
+  const a = node(ui.trace('t-line', [10, 20, 30], 60, 14, '#ff0000'));
+  assert.equal(a.kind, 'path');
+  assert.deepEqual([a.props.w, a.props.h, a.props.color], [60, 14, '#ff0000']);
+  assert.equal(a.props.path.kind, 'stroke');
+  assert.equal(a.props.path.width, 1.4);
+  assert.deepEqual(a.props.path.ops.map((o) => o[0]), ['M', 'L', 'L']);
+  const again = node(ui.trace('t-line', [10, 20, 30], 60, 14, '#ff0000'));
+  assert.equal(again.props.path, a.props.path, 'os mesmos pontos, o mesmo traço guardado');
+  assert.notEqual(node(ui.trace('t-line', [10, 20, 40], 60, 14, '#ff0000')).props.path, a.props.path, 'ponto novo, traço novo');
+  assert.equal(globalThis.__paths - before, 3);
+  assert.equal(ui.trace('t-none', [null, 4], 60, 14, '#ff0000'), null);
   assert.equal(calc.yOf(90, 150), 15);
   assert.equal(calc.yOf(150, 150), 0, 'acima de 100 prende em 100');
   assert.equal(calc.chartReady([{}]), false);
@@ -203,7 +228,7 @@ test('sem retrato da máquina, ou com "Mostrar no painel" desligado, o cartão n
   assert.equal(machineCard(t, { snap }, null), null);
 });
 
-test('o cartão: o título, "em ordem", os recursos em duas colunas e a barra que só corre depois de medida', async () => {
+test('o cartão: o título, "em ordem", os recursos sempre à vista em duas colunas e a barra que só corre depois de medida', async () => {
   const snap = await machineSnap({ steps: 2 });
   const card = machineCard(t, { snap, now: NOW }, null);
   // nasce fechado (altura 0, sem opacidade) e cresce, pelo movimento nativo
@@ -214,33 +239,44 @@ test('o cartão: o título, "em ordem", os recursos em duas colunas e a barra qu
   const all = texts(card);
   assert.ok(all.includes('Máquina'));
   assert.ok(all.includes('em ordem'));
-  for (const label of ['Memória', 'Compromisso', 'Disco C:']) assert.ok(all.includes(label), label);
+  // a grade 2 × 2 do Electron fica FORA do "Mais": à vista com o cartão fechado
+  const grid = byId(card, 'machine-metrics');
+  assert.ok(grid, 'a grade');
+  for (const label of ['Memória', 'Compromisso', 'Disco C:']) assert.ok(texts(grid).includes(label), label);
   assert.ok(all.includes('50%') && all.includes('40%') && all.includes('200 GB'));
-  assert.ok(ids(card).includes('machine-tile-mem') && ids(card).includes('machine-tile-disk-C:'));
+  assert.ok(ids(grid).includes('machine-tile-mem') && ids(grid).includes('machine-tile-disk-C:'));
+  assert.equal(node(grid).kids.length, 2, 'duas fileiras: memória e compromisso; o disco com a vaga ao lado');
+  assert.ok(!ids(byId(card, 'machine-more-reveal')).includes('machine-tile-mem'), 'os recursos não dependem do "Mais"');
   assert.match(byId(card, 'machine-tile-mem').props.tooltip, /16,0 GB livres de 32,0 GB/);
   // a barra: sem medida a largura é 0; medida, vai a % do valor, correndo (transition de width)
   const fill = () => byId(machineCard(t, { snap, now: NOW }, null), 'machine-bar-mem-fill');
   assert.equal(fill().props.w, 0);
   assert.deepEqual(fill().motion, ['width']);
+  assert.equal(fill().props.h, 3, 'a barrinha de 3 px');
   const cx = fakeCx();
   byId(card, 'machine-bar-mem').on.on_size_change({ width: 120, height: 3 }, cx);
   assert.equal(cx.notified, 1, 'a medida pede um quadro novo');
   assert.equal(fill().props.w, 60, '50% de 120 px');
   byId(card, 'machine-bar-mem').on.on_size_change({ width: 120.2, height: 3 }, cx);
   assert.equal(cx.notified, 1, 'a mesma medida não repinta');
-  // o que ocupa pouco aparece mesmo assim (no mínimo 3% da barra)
+  // o que ocupa pouco aparece mesmo assim: no mínimo 4% da barra, como o Electron
   const tiny = byId(machineCard(t, { snap: { ...snap, machine: { ...snap.machine, mem: { ...snap.machine.mem, usedPct: 0 } } }, now: NOW }, null), 'machine-bar-mem-fill');
-  assert.equal(tiny.props.w, 0, 'em 0% não há preenchimento');
+  assert.equal(tiny.props.w, 4.8, '4% de 120 px');
+  // em ordem, a barrinha é o verde fixo do Electron
+  assert.equal(fill().props.bg, '#10b981');
 });
 
 test('o cartão com o estado crítico: a pílula traz a nota do pior nível, o alerta e a borda vermelha', async () => {
   const snap = await machineSnap({ info: { total: 32 * KB, free: 1 * KB, swapTotal: 40 * KB, swapFree: 24 * KB } });
   const card = machineCard(t, { snap, now: NOW }, null);
-  assert.ok(texts(card).includes('memória com 1,0 GB livres'));
+  assert.ok(texts(byId(card, 'machine-status')).includes('memória com 1,0 GB livres'));
   assert.ok(!texts(card).includes('em ordem'));
   const inner = byId(card, 'machine-card-inner');
-  assert.equal(inner.props.border_color, '#80808073', 'a borda no vermelho do tema com 45%');
-  assert.ok(walkSvg(card).includes('mods/terminus/icons/alert.svg'), 'o ícone de alerta na pílula');
+  // o tema de mentira é claro (#808080): a paleta clara do Electron, o --high com 45%
+  assert.equal(inner.props.border_color, '#d4303073', 'a borda no vermelho com 45%');
+  assert.ok(walkSvg(byId(card, 'machine-status')).includes('mods/terminus/icons/alert.svg'), 'o ícone de alerta na pílula');
+  assert.equal(byId(card, 'machine-status').props.text_color, '#d43030');
+  assert.equal(byId(card, 'machine-bar-mem-fill').props.bg, '#d43030', 'a barrinha da memória no vermelho');
 });
 
 const walkSvg = (el) => {
@@ -313,19 +349,25 @@ test('a aba com o pior nível: a manchete, as outras notas e o botão do Maestro
   assert.ok(walkSvg(el).includes('mods/terminus/icons/alert.svg'));
 });
 
-test('o gráfico: uma coluna por ponto do histórico, e a linha de 90% tracejada', async () => {
+test('o gráfico: uma linha inteira por série (a polyline do Electron, 1,8 px, x em %) e a linha de 90% tracejada', async () => {
   const snap = await machineSnap({ steps: 6 });
   const { el } = draw(snap);
-  const cols = ids(el).filter((i) => i.startsWith('mc-col-'));
-  assert.equal(cols.length, 6);
   const chart = byId(el, 'mc-chart');
-  assert.equal(chart.props.h, calc.SERIES.length && 150);
-  // cada coluna leva um segmento por série com valor (memória e compromisso; a CPU ainda não tem média)
-  assert.equal(byId(el, 'mc-col-3').kids.length, 2);
+  assert.equal(chart.props.h, 150);
+  // uma linha por série com valor (memória e compromisso; a CPU ainda não tem média), cada uma um traço só
+  assert.deepEqual(ids(chart).filter((i) => i.startsWith('mc-line-')), ['mc-line-mem', 'mc-line-commit']);
+  const mem = node(byId(el, 'mc-line-mem').kids[0]);
+  assert.equal(mem.props.path.width, 1.8);
+  assert.equal(mem.props.path.ops.length, 6, 'um ponto a cada 30 s');
+  assert.equal(mem.props.path.ops[0][1], '0%');
+  assert.equal(mem.props.path.ops[5][1], '100%');
+  // a de 90%: tracejada, 4 e 4
+  const warn = node(byId(el, 'mc-warn').kids[0]);
+  assert.deepEqual(warn.props.path.dash, [4, 4]);
   // sem pontos suficientes: a frase de espera
   const one = await machineSnap({ steps: 1 });
   assert.ok(texts(draw(one).el).includes(P.chartWait));
-  assert.equal(ids(draw(one).el).filter((i) => i.startsWith('mc-col-')).length, 0);
+  assert.equal(ids(draw(one).el).filter((i) => i.startsWith('mc-line-')).length, 0);
 });
 
 test('o liga-desliga muda na hora e pede ao serviço; se o pedido falha, volta', async () => {
@@ -478,10 +520,10 @@ test('as duas línguas têm as mesmas chaves (nada fica sem tradução)', () => 
   assert.equal(P.gb(200 * 1024), '200 GB');
 });
 
-test('o cartão fechado é a barra HUD de 32 px; "Mais" abre os recursos, a tendência e as sessões, "Menos" recolhe', async () => {
+test('"Mais" abre a tendência de cada recurso e as sessões que pesam, "Menos" recolhe (a altura corre)', async () => {
   const snap = await machineSnap({ steps: 4 });
   const closed = machineCard(t, { snap, now: NOW }, null);
-  assert.equal(byId(closed, 'machine-bar').props.h, 32);
+  assert.equal(byId(closed, 'machine-bar').props.min_h, 24);
   assert.ok(texts(byId(closed, 'machine-bar')).includes('Máquina') && texts(byId(closed, 'machine-bar')).includes('em ordem') && texts(byId(closed, 'machine-bar')).includes('Mais'));
   const more = byId(closed, 'machine-more-reveal');
   assert.equal(more.props.h, 0, 'fechado: a altura é 0 (não empurra as sessões)');
@@ -495,18 +537,42 @@ test('o cartão fechado é a barra HUD de 32 px; "Mais" abre os recursos, a tend
   assert.ok(texts(byId(open, 'machine-bar')).includes('Menos'));
   assert.equal(byId(open, 'machine-more-reveal').props.h, 180);
   assert.equal(byId(open, 'machine-more-reveal').props.opacity, 1);
-  // a tendência: um traço por recurso com histórico (memória, compromisso; a CPU ainda não tem média)
-  assert.deepEqual(ids(open).filter((i) => /^machine-trend-/.test(i)), ['machine-trend-mem', 'machine-trend-commit']);
-  assert.equal(byId(open, 'machine-spark-mem').props.w, 60);
-  assert.equal(byId(open, 'machine-spark-mem').kids.length, 4, 'um ponto a cada 30 s');
-  // sem a leitura de "O que pesa", diz que lê; com ela, as sessões que mais pesam e o atalho
+  // a tendência: uma linha por recurso (como o Electron), o traço só onde há histórico (a CPU ainda não tem média)
+  assert.deepEqual(ids(open).filter((i) => /^machine-trend-/.test(i)), ['machine-trend-mem', 'machine-trend-commit', 'machine-trend-disk-C:']);
+  const spark = byId(open, 'machine-spark-box-mem');
+  assert.equal(spark.props.w, 60);
+  assert.equal(spark.kids.length, 1, 'um traço só');
+  assert.equal(node(spark.kids[0]).props.path.ops.length, 4, 'um ponto a cada 30 s');
+  assert.equal(byId(open, 'machine-spark-box-disk-C:').kids.length, 0, 'o disco não tem histórico');
+  // sem a leitura de "O que pesa", diz que lê; com ela, as sessões que mais pesam, o atalho e de quando é
   assert.ok(texts(open).includes(P.reading));
   snap.machineDetail = detail();
   const withDetail = machineCard(t, { snap, now: NOW }, { openManager: (tab) => (globalThis.__opened = tab) });
   assert.ok(texts(withDetail).includes('Sessões mais pesadas') && texts(withDetail).includes('api') && texts(withDetail).includes('next dev :3013 (0,9 GB)'));
-  assert.ok(texts(withDetail).includes('Painel completo de processos (2 sessões · 2 programas)'));
+  assert.ok(texts(withDetail).includes('Painel completo de processos (2 sessões · 2 apps)'));
+  assert.ok(texts(withDetail).includes('lido agora'), 'de quando é a leitura');
   click(byId(withDetail, 'machine-full'));
   assert.equal(globalThis.__opened, 'machine');
   click(byId(withDetail, 'machine-more'));
   assert.ok(texts(byId(machineCard(t, { snap, now: NOW }, null), 'machine-bar')).includes('Mais'), 'recolheu');
+});
+
+test('o painel e o notch: cada um com o seu aberto/fechado e as suas medidas (o mesmo contexto, sem repintar um pelo outro)', async () => {
+  const snap = await machineSnap({ steps: 2 });
+  const panel = machineCard(t, { snap, now: NOW }, null, { where: 'panel' });
+  const notch = machineCard(t, { snap, now: NOW }, null, { where: 'notch' });
+  assert.ok(byId(panel, 'machine-card-reveal') && byId(notch, 'machine-card-notch-reveal'), 'os ids do notch levam o nome dele');
+  assert.ok(byId(notch, 'machine-bar-mem-notch'));
+  click(byId(notch, 'machine-more-notch'));
+  assert.ok(texts(byId(machineCard(t, { snap, now: NOW }, null, { where: 'notch' }), 'machine-bar-notch')).includes('Menos'), 'o notch abriu');
+  assert.ok(texts(byId(machineCard(t, { snap, now: NOW }, null, { where: 'panel' }), 'machine-bar')).includes('Mais'), 'o painel continua fechado');
+  click(byId(machineCard(t, { snap, now: NOW }, null, { where: 'notch' }), 'machine-more-notch'));
+  // a medida de um não vale para o outro
+  const cx = fakeCx();
+  byId(panel, 'machine-bar-mem').on.on_size_change({ width: 200, height: 3 }, cx);
+  assert.equal(byId(machineCard(t, { snap, now: NOW }, null, { where: 'notch' }), 'machine-bar-mem-notch-fill').props.w, 0);
+  // sem o título: o bloco do painel compacto já o diz
+  const bare = machineCard(t, { snap, now: NOW }, null, { titled: false });
+  assert.ok(!texts(byId(bare, 'machine-bar')).includes('Máquina'));
+  assert.ok(texts(byId(bare, 'machine-bar')).includes('em ordem'));
 });

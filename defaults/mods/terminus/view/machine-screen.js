@@ -14,17 +14,17 @@
 // O estado da tela (o fechar que espera o segundo clique, o aviso de agora) fica aqui no módulo, como o do cartão e o
 // das caixas. Movimento: o NATIVO do gpui-kit (`transition` em width/height/opacity, `spring` no liga-desliga, `spin`
 // no "Ler agora"); as barras correm até o valor novo e o que aparece nasce crescendo, sem pulo.
-import { div } from "gpui-kit";
+import { div, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { currentService } from "../service.js";
 import { T } from "../texts/machine.js";
 import { ago } from "./parts.js";
 import { ink, alpha, button, toggle, card, reveal, stop } from "./triggers-ui.js";
 import {
-  cellsOf, notesOf, worstOf, levelColor, chartReady, chartSeries, chartSpanMin, lineSegments, yOf, barFractions, gridOf,
+  cellsOf, notesOf, worstOf, levelColor, chartReady, chartSeries, chartSpanMin, yOf, barFractions, gridOf,
   WIDE_FROM, GAP, PAD, DEFAULT_WIDTH,
 } from "./machine-calc.js";
-import { meter, icon, ICON } from "./machine-ui.js";
+import { meter, icon, trace, ICON } from "./machine-ui.js";
 
 /** O aviso de uma ação (o que o Maestro respondeu, o que fechou) fica à vista por tanto. */
 export const FLASH_MS = 7000;
@@ -116,22 +116,22 @@ function cellsRow(t, cells, grid) {
 // ── O gráfico ──────────────────────────────────────────────────────────────────────────────────────
 const seriesColor = (t, key) => (key === "mem" ? t.ansi4 ?? t.accent : key === "commit" ? t.accent : t.ansi6 ?? t.ansi2);
 
+/** A linha de 90%, tracejada (o `.mc-warn` do Electron: 4 e 4), feita uma vez só. */
+let warnPath = null;
+const warnLine = () => (warnPath ??= PathBuilder.stroke(1).dash_array([4, 4]).move_to("0%", 0.5).line_to("100%", 0.5).build());
+
 function chart(t, history) {
   if (!chartReady(history)) return div().px(2).py(14).text_size(12).text_color(t.muted).child(T.chartWait);
   const series = chartSeries(history);
-  const parts = series.map((s) => ({ s, segs: lineSegments(history.map((p) => p[s.key]), CHART_H) }));
-  const cols = history.map((p, i) => {
-    const col = div().id(`mc-col-${i}`).relative().flex_1().h(CHART_H).min_w(0);
-    for (const { s, segs } of parts) {
-      const g = segs[i];
-      if (g) col.child(div().absolute().left(0).w_full().top(g.top).h(g.h).bg(seriesColor(t, s.key)));
-    }
-    return col;
-  });
   const box = div().id("mc-chart").relative().w_full().h(CHART_H).rounded(8).bg(ink(t, 0.025)).overflow_hidden();
   for (const v of [25, 50, 75]) box.child(div().absolute().left(0).w_full().top(yOf(v, CHART_H)).h(1).bg(ink(t, 0.07)));
-  box.child(div().absolute().left(0).w_full().top(yOf(90, CHART_H)).h(1).bg(alpha(t.ansi1, 0.5)));
-  box.child(h_flex().absolute().left(0).top(0).w_full().h(CHART_H).children(cols));
+  box.child(div().id("mc-warn").absolute().left(0).top(yOf(90, CHART_H) - 0.5).w_full().h(1)
+    .child(globalThis.window.paint_path(warnLine(), alpha(t.ansi1, 0.6)).w_full().h(1)));
+  // uma linha por série, o traço inteiro de uma vez (a `polyline` do Electron, 1,8 px), x em % da largura
+  for (const s of series) {
+    const line = trace(`mc-line-${s.key}`, history.map((p) => p[s.key]), null, CHART_H, seriesColor(t, s.key), { width: 1.8, pad: 0 });
+    if (line) box.child(div().id(`mc-line-${s.key}`).absolute().left(0).top(0).w_full().h(CHART_H).child(line));
+  }
   const legend = h_flex().flex_wrap().gap_x(12).gap_y(4).items_center().text_size(11).text_color(t.muted)
     .children(series.map((s) => h_flex().gap(5).items_center()
       .child(div().w(10).h(3).rounded(2).bg(seriesColor(t, s.key)))

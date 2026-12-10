@@ -34,6 +34,11 @@ export const image = () => el('image');
 export const InputState = { new: () => ({ value: () => '', release() {}, on() {} }) };
 export const Input = { new: () => el('input') };
 export const TextView = { markdown: (_id, text) => el('md').child(String(text)) };
+// o traço da máquina (view/machine-ui.js, que o bloco da máquina importa)
+const chain = () => new Proxy({}, { get: (_t, p) => (p === 'then' ? undefined : p === 'build' ? () => ({}) : () => chain()) });
+export const PathBuilder = { fill: () => chain(), stroke: () => chain() };
+globalThis.window = globalThis.window || {};
+globalThis.window.paint_path = () => el('path');
 `;
 const HERDR = `
 export const settings = () => ({ zoom: 1 });
