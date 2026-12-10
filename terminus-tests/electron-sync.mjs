@@ -91,11 +91,36 @@ export function constText(src, name) {
   return lines.slice(start, end + 1).join('\n');
 }
 
+/**
+ * S2: o texto de uma declaração `let` do topo do arquivo, com o comentário logo acima (a mesma regra do `constText`).
+ * As funções do assistente trazidas do main.mjs ATRIBUEM a algumas variáveis do topo dele (o `lastSentJson = ''`): um
+ * nome importado não aceita atribuição, então a variável vem copiada junto (`lets`), e a atribuição fica dentro da cópia.
+ */
+export function letText(src, name) {
+  const lines = norm(src).split('\n');
+  const re = new RegExp(`^(?:export )?let ${name}\\b`);
+  const i = lines.findIndex((l) => re.test(l));
+  if (i < 0) return null;
+  let start = i;
+  while (start > 0 && /^(\/\/|\/\*\*| \*)/.test(lines[start - 1])) start--;
+  if (!/;\s*$/.test(lines[i])) return null;
+  return lines.slice(start, i + 1).join('\n');
+}
+
 /** As constantes (`consts`) de uma entrada, na ordem dela; sem a lista, nenhuma. */
 function constBlocks(entry, original, label) {
   return (entry.consts ?? []).map((name) => {
     const t = constText(original, name);
     if (t == null) throw new Error(`${label}: a constante ${name} não está mais no original`);
+    return t;
+  });
+}
+
+/** S2: as variáveis `let` (`lets`) de uma entrada, na ordem dela; sem a lista, nenhuma. */
+function letBlocks(entry, original, label) {
+  return (entry.lets ?? []).map((name) => {
+    const t = letText(original, name);
+    if (t == null) throw new Error(`${label}: a variável ${name} não está mais no original (ou não é de uma linha)`);
     return t;
   });
 }
@@ -140,6 +165,7 @@ function libHeader(entry, manifest) {
   } else if (entry.kind === 'functions') {
     lines.push(`// Só as funções puras (${entry.functions.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
     if (entry.consts?.length) lines.push(`// Com as constantes do topo que elas usam (${entry.consts.join(', ')}), também literais.`);
+    if (entry.lets?.length) lines.push(`// E as variáveis do topo a que elas atribuem (${entry.lets.join(', ')}), literais: a atribuição fica aqui dentro.`);
     if (entry.imports?.length) lines.push('// O que elas pedem do Node (o `path`, ler um arquivo) vem do import abaixo, sobre o que o app dá a um mod.');
     if (entry.exports?.length) lines.push(`// No fim, exportadas também as de dentro que o mod usa (${entry.exports.join(', ')}).`);
   } else {
@@ -177,7 +203,7 @@ export function buildLib(entry, original, manifest) {
     // S5: os imports do que as funções pedem do Node (sobre o app) e as de dentro exportadas no fim
     const imports = entry.imports?.length ? `\n${entry.imports.join('\n')}` : '';
     const exports = entry.exports?.length ? `\n\nexport { ${entry.exports.join(', ')} };` : '';
-    return scrubUser(`${libHeader(entry, manifest)}${imports}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}${exports}\n`);
+    return scrubUser(`${libHeader(entry, manifest)}${imports}\n\n${[...constBlocks(entry, original, label), ...letBlocks(entry, original, label), ...blocks].join('\n\n')}${exports}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -274,6 +300,7 @@ export function write(manifest, root) {
       e.functionSha256 = Object.fromEntries(e.functions.map((f) => [f, sha256(functionText(orig, f))]));
     }
     if (e.consts?.length) e.constSha256 = Object.fromEntries(e.consts.map((c) => [c, sha256(constText(orig, c))]));
+    if (e.lets?.length) e.letSha256 = Object.fromEntries(e.lets.map((c) => [c, sha256(letText(orig, c))]));
     done.push(`${group} ${name}: regravado`);
   }
   fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
