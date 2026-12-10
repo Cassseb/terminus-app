@@ -6,6 +6,7 @@
 // "Conferir de novo" e o botão Instalar o Claude Code (só onde o doutor daqui pode instalar).
 //
 // No espelho, um aviso diz que quem cuida agora é o Terminus (Electron), e a lista é a da última conferência dele.
+// S9: logo abaixo, o cartão "Aposentar o Terminus (Electron)" (view/takeover-card.js), com a volta.
 //
 // Toda tela é uma função pura (3.9): `setupScreen(t, dados, ações, { compact, width })`.
 //   dados    { snap (snap.setup, da parte doctor), mode, attention, now }
@@ -22,6 +23,7 @@ import { T, IS_EN } from "../texts/doctor.js";
 import { palette, ago } from "./parts.js";
 import { FADE, alpha, ink, lines, stop, reveal, fadeIn, nextPass, pill, onAccent } from "./triggers-ui.js";
 import { setupModel, columnsFor, gridRows } from "./setup-calc.js";
+import { takeoverCard } from "./takeover-card.js";
 
 const ICON = {
   shield: "mods/terminus/icons/shield.svg",
@@ -270,9 +272,12 @@ export function setupScreen(t, data, actions, opts = {}) {
   };
   const error = ui.error ?? setup?.error ?? null;
   const note = whoNote(t, c, setup);
+  // S9: aposentar o Terminus (Electron), e a volta (units/takeover-core.js)
+  const takeover = takeoverCard(t, data?.snap?.takeover ?? null, actions, { now });
   return v_flex().id("setup").gap(14).p(PAD).min_w(0)
     .child(header(t, c, setup, model, now, onRecheck))
     .when(Boolean(note), (e) => e.child(note))
+    .when(Boolean(takeover), (e) => e.child(takeover))
     .when(model.checks.length > 0, (e) => e.child(filterRow(t, c, model)))
     .when(!model.checks.length, (e) => e.child(div().id("setup-empty").text_size(12).text_color(c.muted).child(model.busy ? T.emptyBusy : T.empty)))
     .when(model.areas.length > 0, (e) => e.child(areasGrid(t, c, setup, model, opts.width, onInstall)))

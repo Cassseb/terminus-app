@@ -861,6 +861,10 @@ export function createService(deps = {}) {
     tickNow: () => {
       tickWanted = true;
     },
+    /** S9: relê o config.json na próxima vez que a anfitriã se servir, sem esperar os 10 s (a aposentadoria o gravou). */
+    reloadConfig: () => {
+      configAt = -Infinity;
+    },
     openManager: (tab = null) => deps.openManager?.(tab),
     status,
     log,
