@@ -55,6 +55,9 @@ test('Windows: os mesmos caminhos que o io.js sempre leu, e os do Electron para 
   assert.equal(p.assistantFile, `${data}\\assistant\\assistant.json`);
   assert.equal(p.attachments, `${data}\\attachments`);
   assert.equal(p.log, `${state}\\run.log`);
+  // S8: a credencial do Claude Code (o credentialsFile do Electron), lida só pela consulta de uso, no dono
+  assert.equal(p.credentials, `${WIN}\\.claude\\.credentials.json`);
+  assert.equal(createPaths({ home: WIN, claudeDir: 'D:\\cc' }).forMode(null).credentials, 'D:\\cc\\.credentials.json');
 });
 
 test('Mac e Linux', () => {

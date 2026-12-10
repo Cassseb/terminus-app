@@ -48,6 +48,9 @@ export function createPaths({ home, env = {}, claudeDir = null, user = null, uid
       projects: join(claude, 'projects'),
       claudeJson: claudeDir ? join(claude, '.claude.json') : join(home, '.claude.json'),
       claudeSettings: join(claude, 'settings.json'),
+      // S8: a credencial do Claude Code (o `credentialsFile` do paths.mjs do Electron), só LIDA, e só no dono, pela
+      // consulta de uso (units/usage-core.js); no Mac ela fica no Keychain e este arquivo pode não existir
+      credentials: join(claude, '.credentials.json'),
       // a skill das perguntas que o Terminus instala (o lembrete do formato só vale com ela)
       skill: join(claude, 'skills', 'terminus-perguntas', 'SKILL.md'),
       // o que as fases 3, 4 e 6 leem (e, sendo o dono, gravam): os nomes e as pastas do Electron

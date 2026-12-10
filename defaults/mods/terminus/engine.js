@@ -15,6 +15,12 @@
 //
 // S4: as sessões do Codex, do OpenCode e do Antigravity chegam prontas pela parte `agents` (`setExtra`), como o
 // `extraSessions` do Electron; o retrato ganha `agentAccounts` (os limites deles) e `codexStatus`.
+//
+// S8 (só no dono): a parte `usage` faz a consulta de uso, o histórico dos limites e as fases por conta, e os dá ao
+// motor da memória dela (`setOwnState`), como o `rebuild` do Electron usa os dele — sem esperar a volta pelo
+// state.json (os apelidos continuam vindo do arquivo). A parte `ledger` grava o ledger.json (`ownLedger`): aí a
+// hora do arquivo é a nossa e não diz mais que o Electron está aberto; só um gravador de fora (`foreignWrite`) diz.
+// A parte `usage` lê daqui os feeds (`feeds`, para o "a statusline está fresca") e a conta (`account`).
 
 import { buildSnapshot, stampFeeds, windowsFromStatusline } from './lib/snapshot.js';
 import { BUCKET_MS } from './lib/share.js';
@@ -285,6 +291,24 @@ export function createStore(io) {
       return null;
     }
   };
+  /**
+   * S8: no dono, o estado próprio da parte `usage` (units/usage-core.js): `() → { oauth, accountPhases, limitHistory }`,
+   * da memória dela. Sem ele (o espelho), tudo do state.json, como antes.
+   */
+  let own = null;
+  const ownNow = () => {
+    if (!own) return null;
+    try {
+      return own() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  /** S8: o ledger.json é nosso (a parte `ledger` o grava); `foreignAt`: quando outro programa gravou num arquivo nosso. */
+  let ledgerOwned = false;
+  let foreignAt = null;
+  /** Os feeds do último tique (a parte `usage` vê se a statusline de uma sessão trabalhando está fresca). */
+  let lastFeeds = [];
 
   async function readFeeds() {
     const list = (await io.listFiles(io.paths.feeds)) ?? [];
@@ -538,6 +562,7 @@ export function createStore(io) {
   async function tick(now = Date.now()) {
     const feedsRaw = await readFeeds();
     const feeds = stampFeeds(feedsRaw, feedChanges);
+    lastFeeds = feeds;
     const sessions = await sessionsOf(await readRegistry(), now);
     await refreshTranscripts(sessions, feeds);
     const where = await refreshShown(sessions, now);
@@ -549,29 +574,34 @@ export function createStore(io) {
     const modes = Object.fromEntries(modeBy);
     if (fallbackMode) for (const r of sessions) if (r.alive && r.sessionId && !modes[r.sessionId]) modes[r.sessionId] = fallbackMode;
     const others = extraNow(now);
+    // S8: no dono, a consulta de uso, as fases e o histórico da memória da parte `usage` (o Electron usa os dele)
+    const mine = ownNow();
     const snap = snapshotWithShares({
       now,
       feeds,
       registry: sessions,
-      oauth: state?.oauth ?? null,
+      oauth: mine ? mine.oauth ?? null : state?.oauth ?? null,
       anthropic: status.value && now - status.checkedAt < STATUS_MAX_AGE_MS ? status.value : null,
       accountFallback: acct.name,
       accountId: acct.id,
-      accountPhases: state?.accountPhases ?? {},
+      accountPhases: (mine ? mine.accountPhases : state?.accountPhases) ?? {},
       pinnedId: null,
       previousFocusId,
       ledger: book,
       pending: Object.fromEntries(shownBy),
       where,
       modes,
-      history: state?.limitHistory?.[acct.id ?? '-'] ?? null,
+      history: (mine ? mine.limitHistory : state?.limitHistory)?.[acct.id ?? '-'] ?? null,
       extraSessions: others?.sessions ?? [],
     }, sessions);
     // S4: os limites das contas dos outros agentes (o Codex e o Antigravity; o OpenCode não diz os dele) e o status do Codex
     snap.agentAccounts = others?.accounts ?? [];
     snap.codexStatus = others?.codexStatus ?? null;
-    // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto)
-    snap.electronAlive = ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS;
+    // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto). S8: com o ledger.json
+    // nosso (a parte `ledger` grava), a hora dele é a nossa e não conta; conta outro programa gravando por cima de um
+    // arquivo nosso (o ledger.json, o oauth do state.json), por 60 s.
+    snap.electronAlive =
+      (foreignAt != null && now - foreignAt < ELECTRON_ALIVE_MS) || (!ledgerOwned && ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS);
     const nicknames = state?.nicknames ?? {};
     // o Electron grava { name, at } (main.mjs, setNickname); texto solto também vale. O nome de antes fica em baseName.
     for (const s of snap.sessions ?? []) {
@@ -599,6 +629,37 @@ export function createStore(io) {
     /** S4: liga (ou desliga, com null) as sessões dos outros agentes (ver `extra` acima). */
     setExtra: (fn) => {
       extra = typeof fn === 'function' ? fn : null;
+    },
+    /** S8: liga (ou desliga, com null) o estado próprio do dono (ver `own` acima). */
+    setOwnState: (fn) => {
+      own = typeof fn === 'function' ? fn : null;
+    },
+    /** S8: o ledger.json passa a ser nosso (true: a parte `ledger` grava) ou volta a ser só lido (false). */
+    ownLedger: (on) => {
+      ledgerOwned = Boolean(on);
+    },
+    /**
+     * S8: outro programa gravou num arquivo que é nosso (o ledger.json, pela parte `ledger`; o oauth do state.json, pela
+     * parte `usage`): o Electron voltou. Ele conta como aberto por 60 s (o modo desce para o espelho), mesmo depois de as
+     * partes soltarem os arquivos.
+     */
+    foreignWrite: (at = Date.now()) => {
+      foreignAt = at;
+    },
+    /** S8: os feeds do último tique (com a hora em que cada número mudou, o stampFeeds). */
+    feeds: () => lastFeeds,
+    /**
+     * S8: a conta logada (~/.claude.json): { id, name } ou null. `fresh`: relê já, sem esperar os 10 s (só se o
+     * arquivo mudou) — o Electron lê a conta logo antes de cada consulta de uso.
+     */
+    account: async (fresh = false) => {
+      if (fresh) account.at = -Infinity;
+      const a = await readAccount(Date.now());
+      return a.id || a.name ? { id: a.id, name: a.name } : null;
+    },
+    /** S8: o status do Claude no próximo tique (o servidor de uso respondeu 5xx: é incidente?). */
+    statusNow: () => {
+      status.askedAt = -Infinity;
     },
   };
 }
