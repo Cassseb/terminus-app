@@ -35,6 +35,8 @@ import { sessionAgentTag, sessionTokens, sessionLimitChips } from "./agent-limit
 import { mixedAgents } from "./agents-calc.js";
 import { cardsOf, verbOf, orderSessions, asksYou } from "./notch-calc.js";
 import { fadeIn } from "./triggers-ui.js";
+// S2: o diagnóstico do Maestro na linha da sessão (o `sess-diag` do Electron)
+import { T as TS } from "../texts/maestro-screen.js";
 
 export { orderSessions };
 
@@ -108,6 +110,23 @@ export function stateOf(s, now) {
 }
 
 const toneColor = (c, tone) => (tone === "waiting" ? c.amber : tone === "error" ? c.high : tone === "stuck" ? c.amber : tone === "busy" ? c.text2 : c.muted);
+
+const two = (n) => String(n).padStart(2, "0");
+/**
+ * S2: o diagnóstico do Maestro (o porquê da queda, da travada ou do loop: `s.diagnosis`, da parte `maestro-auto`, só no
+ * dono e por 2 h) — o `sess-diag` do painel do Electron (a borda verde-água à esquerda, o texto apagado), adaptado ao
+ * painel compacto: um sinal na linha de baixo, logo depois do estado, com o começo do texto; o texto inteiro e a hora
+ * no tooltip. Ele cede espaço primeiro (sobra ao menos o ✻), e sem diagnóstico não há nada: a linha não cresce.
+ */
+export function diagChip(c, id, d) {
+  const at = new Date(d.at);
+  const text = String(d.text ?? "").replace(/\s+/g, " ").trim();
+  return h_flex().id(`${id}-diag`).gap(4).items_center().min_w(24).max_w(260).flex_shrink_1().h(15).pl(6).pr(5).rounded(4)
+    .border_l(2).border_color(c.teal).bg(alpha(c.teal, 0.08)).text_size(10.5).text_color(c.text2)
+    .tooltip(TS.diagTip(`${two(at.getHours())}:${two(at.getMinutes())}`, String(d.text ?? "")))
+    .child(div().flex_none().font_semibold().text_color(c.teal).child("✻"))
+    .child(div().min_w(0).truncate().child(text));
+}
 
 // ── As peças da linha ───────────────────────────────────────────────────────────────────────────
 
@@ -273,6 +292,8 @@ export function sessionRow(t, s, now, o = {}) {
   // embaixo: o que ela faz (e a fila, o gatilho), o modelo e o esforço, o modo, os comandos de fundo, o contexto
   const meta = h_flex().h(17).gap(9).items_center().min_w(0).overflow_hidden().whitespace_nowrap().text_size(11).text_color(c.muted)
     .child(div().flex_none().text_color(toneColor(c, st.tone)).child(st.text + (fresh ? "" : ` · ${since}`)))
+    // S2: o diagnóstico do Maestro, discreto (só quando há)
+    .when(Boolean(s.diagnosis?.text), (el) => el.child(diagChip(c, id, s.diagnosis)))
     // a fila do motor: "na fila: aviso do grupo …", e por que ainda espera
     .when(Boolean(queued), (el) => el.child(h_flex().id(`${id}-queue`).gap(3).items_center().min_w(0).flex_shrink_1().h(16).px(5).rounded(5).bg(alpha(c.ink, 0.06))
       .text_size(10.5).text_color(c.text2).tooltip(queued.tip)

@@ -31,6 +31,10 @@ import { detectPending, entriesFromTail, markTyped } from './lib/pending.js';
 import { parseScreen } from './lib/screen.js';
 import { mergePending, afterAnswer } from './lib/answer.js';
 import { sha256 } from './lib/sha256.js';
+// S2: o "pode ter travado" (o `stuckOf` do main.mjs do Electron, literal) e os transcripts que as funções do assistente
+// master leem (o host delas): ver "S2" no fim do createStore
+import { stuckOf } from './lib/assistant-main.js';
+import { setHost as setAssistantHost } from './lib/assistant-host.js';
 
 /** Quanto do fim do transcript se lê para a pendência (o mesmo do Electron). */
 const TAIL_BYTES = 768 * 1024;
@@ -612,8 +616,33 @@ export function createStore(io) {
         s.name = name;
       }
     }
+    markStuck(snap, now);
     previousFocusId = snap.focus?.id ?? null;
     return snap;
+  }
+
+  // ── S2: a sessão que pode ter travado, e os transcripts para o assistente master ─────────────────
+  // O `rebuild` do Electron põe em cada sessão `s.stuck = s.agent ? null : stuckOf(s, now)`: trabalhando sem nenhum
+  // movimento (o transcript, a statusline, os subagentes) há 20 min ou mais. O `stuckOf` é o dele, literal
+  // (lib/assistant-main.js); o que ele e as outras funções copiadas leem do processo principal do Electron — o
+  // `transcriptFor`, o `transcripts` com o fim já lido, o `feedChanges` e a hora dos subagentes — vem deste motor pelo
+  // lib/assistant-host.js, como lá vem do main.mjs. Só leitura da memória daqui (a dos subagentes, pelo io).
+  const assistantFile = (id) => lastFeeds.find((f) => f.payload?.session_id === id)?.payload?.transcript_path || transcripts.get(id) || null;
+  setAssistantHost({
+    transcriptFor: assistantFile,
+    transcript: (file) => {
+      const t = tails.get(file);
+      return t ? { size: t.size, mtimeMs: t.mtime, entries: t.entries } : null;
+    },
+    feedChange: (id) => feedChanges.get(id) ?? null,
+    subagents: async (dir) => {
+      let m = null;
+      for (const f of (await io.listFiles(dir)) ?? []) if (Number.isFinite(f?.mtime) && (m == null || f.mtime > m)) m = f.mtime;
+      return m;
+    },
+  });
+  function markStuck(snap, now) {
+    for (const s of snap.sessions ?? []) s.stuck = s.agent ? null : stuckOf(s, now);
   }
 
   return {

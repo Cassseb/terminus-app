@@ -3,6 +3,9 @@
 // As frases em português são as do MaestroScreen.tsx do Terminus em Electron (0.2.56): a conversa, o que o Maestro
 // vê e os ajustes (as funções, os modelos, os tetos e o gasto). Os nomes e as descrições de cada função vêm do
 // lib/assistant.js (o catálogo `FUNCTIONS`, sem mudar).
+// S2 (o assistente master): a autonomia, quando cada função roda e o Histórico (os ajustes); `card`, a nota do Maestro
+// no cartão (as frases do AssistNote e do AssistAsk do PendingCard.tsx); `auto`, os porquês da parte `maestro-auto` e a
+// tradução dos avisos das funções do Electron (que vêm literais, em português) para o inglês.
 const LANGUAGE = "__TERMINUS_LANGUAGE__";
 
 const pt = {
@@ -81,7 +84,31 @@ const pt = {
   minutes: (n) => `${n} min`,
   notifyUpdates: "Avisar quando chegar uma nova (só se mudou algo)",
   perGroup: "Cada grupo pode ter o ajuste dele na engrenagem ⚙ da atualização, na tela de Grupos.",
-  autoLater: "As funções que rodam sozinhas chegam com o assistente master; o ajuste já fica guardado.",
+  // S2: quando cada função roda (o que o Electron faz desde 01/10: "só faça as coisas se programado e solicitado")
+  autoCard: "Desligada, só roda quando você pede no cartão (“Maestro · …”); ligada, roda sozinha a cada pergunta que couber.",
+  autoWatch: "Só roda sozinha com a função ligada.",
+  autonomy: "Autonomia",
+  autonomyLabels: { observe: "só observa e sugere", confirm: "age com confirmação", act: "age sozinha" },
+  autonomyNote: "Fica guardada; hoje a função só explica no cartão, e nada acontece sem o seu clique.",
+  // os nomes do catálogo do Electron (lib/assistant.js, FUNCTIONS), para o histórico
+  fnNames: {
+    ask: "Fale com o Maestro",
+    updates: "Atualizações",
+    diagnose: "Diagnóstico na hora",
+    conflict: "Conflito entre sessões",
+    remind: "Lembretes",
+    triage: "Triagem da pergunta grande",
+    review: "Revisor antes do aval",
+    loop: "Loop de erro",
+    permission: "Permissão explicada",
+  },
+  history: "Histórico",
+  historyHint: "cada chamada do Maestro, com o custo, e os avisos das funções",
+  historyEmpty: "Nada ainda: quando uma função rodar (ou você perguntar), aparece aqui.",
+  historyMirror: "O do Terminus (Electron): as chamadas que ele gravou e os avisos do log dele.",
+  historyFail: "com erro",
+  historyNoModel: "sem modelo",
+  historyEvent: "aviso",
   talk: "A conversa dele",
   talkHint: "ver o que ele leu e conversar direto, num terminal",
   openTerminal: "Abrir no terminal",
@@ -90,6 +117,37 @@ const pt = {
   soon: "Chegam nas próximas versões",
   readOnly: "Os ajustes são do Terminus (Electron) enquanto ele estiver aberto: aqui só se leem.",
   failed: "não deu",
+
+  // ── o que o Maestro disse no cartão (o AssistNote e o AssistAsk do PendingCard.tsx, S2) ──
+  card: {
+    tag: "Maestro",
+    asked: (q) => `você pediu: ${q}`,
+    risk: (r) => `risco ${r}`,
+    risksHead: "Antes de aprovar, confira:",
+    noRisk: "O revisor não viu risco no que mudou.",
+    suggestion: "Sugestão do Maestro",
+    suggestionTip: "A resposta que o Maestro sugere — clicar a envia",
+    review: "Revisar o que mudou",
+    permission: "Explicar a permissão",
+    triage: "Resumir e sugerir a resposta",
+    presetTip: "Chama o Maestro só para esta pergunta (gasta um pouco do limite)",
+    working: "o Maestro está lendo…",
+    askOther: "ou peça outra coisa ao Maestro…",
+    askMore: "pedir mais ao Maestro…",
+    inputTip: "Ex.: explique o passo 2 · escreva uma resposta dizendo que só amanhã · quais os riscos? (Enter envia)",
+  },
+  // o diagnóstico do Maestro na linha da sessão (o `title` do `sess-diag` do Electron)
+  diagTip: (at, text) => `Diagnóstico do Maestro, ${at}:\n${text}`,
+
+  // ── as funções que rodam sozinhas (a parte `maestro-auto`) ──
+  auto: {
+    gone: "esta pergunta já não está aberta",
+    mirror: "O assistente é o do Terminus (Electron) enquanto ele estiver aberto: aqui só se mostra o que ele gravou.",
+    parked: "O Terminus novo ainda não é o dono: nada roda sozinho.",
+    loading: "O Maestro ainda está carregando.",
+    // os avisos vêm das funções do Electron, literais e em português: aqui ficam como estão
+    event: (e) => e,
+  },
 };
 
 const en = {
@@ -164,7 +222,29 @@ const en = {
   minutes: (n) => `${n} min`,
   notifyUpdates: "Notify when a new one arrives (only if something changed)",
   perGroup: "Each group can have its own setting in the update's ⚙ gear, in the Groups tab.",
-  autoLater: "The functions that run on their own arrive with the master assistant; the setting is already saved.",
+  autoCard: "Off, it only runs when you ask on the card (“Maestro · …”); on, it runs by itself on every question that fits.",
+  autoWatch: "It only runs by itself with the function on.",
+  autonomy: "Autonomy",
+  autonomyLabels: { observe: "only watches and suggests", confirm: "acts with confirmation", act: "acts by itself" },
+  autonomyNote: "It is saved; today the function only explains on the card, and nothing happens without your click.",
+  fnNames: {
+    ask: "Talk to the Maestro",
+    updates: "Updates",
+    diagnose: "Instant diagnosis",
+    conflict: "Conflict between sessions",
+    remind: "Reminders",
+    triage: "Big question triage",
+    review: "Reviewer before approval",
+    loop: "Error loop",
+    permission: "Permission explained",
+  },
+  history: "History",
+  historyHint: "every Maestro call, with its cost, and the functions' notices",
+  historyEmpty: "Nothing yet: when a function runs (or you ask), it shows here.",
+  historyMirror: "Terminus (Electron)'s: the calls it saved and the notices in its log.",
+  historyFail: "with errors",
+  historyNoModel: "no model",
+  historyEvent: "notice",
   talk: "Its conversation",
   talkHint: "see what it read and talk to it directly, in a terminal",
   openTerminal: "Open in a terminal",
@@ -173,6 +253,48 @@ const en = {
   soon: "Coming in the next versions",
   readOnly: "The settings belong to Terminus (Electron) while it is open: here they are read only.",
   failed: "didn't work",
+
+  card: {
+    tag: "Maestro",
+    asked: (q) => `you asked: ${q}`,
+    risk: (r) => `${{ alto: "high", médio: "medium", baixo: "low" }[r] ?? r} risk`,
+    risksHead: "Before approving, check:",
+    noRisk: "The reviewer saw no risk in what changed.",
+    suggestion: "Maestro's suggestion",
+    suggestionTip: "The answer the Maestro suggests — clicking sends it",
+    review: "Review what changed",
+    permission: "Explain the permission",
+    triage: "Summarize and suggest the answer",
+    presetTip: "Calls the Maestro just for this question (spends a little of the limit)",
+    working: "the Maestro is reading…",
+    askOther: "or ask the Maestro something else…",
+    askMore: "ask the Maestro more…",
+    inputTip: "E.g.: explain step 2 · write an answer saying only tomorrow · what are the risks? (Enter sends)",
+  },
+  diagTip: (at, text) => `Maestro's diagnosis, ${at}:\n${text}`,
+
+  auto: {
+    gone: "this question is no longer open",
+    mirror: "The assistant is Terminus (Electron)'s while it is open: here only what it saved is shown.",
+    parked: "The new Terminus is not the owner yet: nothing runs by itself.",
+    loading: "The Maestro is still loading.",
+    // the notices come from the Electron functions, literal and in Portuguese: translated here for the English build
+    event: (e) => {
+      let title = String(e?.title ?? "");
+      let body = e?.body == null ? e?.body : String(e.body);
+      let m;
+      if ((m = /^Diagnóstico de (.+)$/.exec(title))) title = `Diagnosis of ${m[1]}`;
+      else if (title === "Duas sessões no mesmo arquivo") {
+        title = "Two sessions on the same file";
+        if ((m = /^(.+) — (.+) editaram nos últimos 30 min \((.+)\)$/.exec(body ?? ""))) body = `${m[1]} — ${m[2].replace(/ e ([^,]+)$/, " and $1")} edited in the last 30 min (${m[3]})`;
+      } else if ((m = /^(.+) pode estar em loop$/.exec(title))) {
+        title = `${m[1]} may be in a loop`;
+        if ((m = /^o mesmo erro (\d+) vezes seguidas$/.exec(body ?? ""))) body = `the same error ${m[1]} times in a row`;
+        else if ((m = /^(.+) editado (\d+) vezes em 15 min$/.exec(body ?? ""))) body = `${m[1]} edited ${m[2]} times in 15 min`;
+      } else if (title === "Lembrete") title = "Reminder";
+      return { ...e, title, body };
+    },
+  },
 };
 
 export const IS_EN = LANGUAGE === "en";

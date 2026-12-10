@@ -12,6 +12,11 @@
 // D7: no espelho (e no parado) a tela mostra o Maestro do Terminus (Electron) só para ler — as conversas dele, sem a
 // caixa de escrever e sem "Fazer", e os ajustes sem clique —, com a faixa que diz por quê.
 //
+// S2 (o assistente master): em Ajustes, cada função com o modelo e, nas que podem agir, a autonomia; quando ela roda
+// (desligada, só no pedido do cartão); e o Histórico — as chamadas do livro do Maestro (função, sessão, modelo, custo)
+// e os avisos das funções sem modelo (conflito, loop), de `snap.maestroAuto` (units/maestro-auto-core.js). No espelho,
+// o histórico é o do Electron: as chamadas que ele gravou no assistant.json e os avisos do log dele.
+//
 // Toda tela é uma função pura (3.9): `maestroScreen(t, dados, ações, { compact, width, height? })`.
 //   dados   { snap, mode, attention, now }   (snap.maestro, da parte `maestro`; snap.automation, snap.limits e
 //           snap.machine — o retrato da máquina da S1, no formato do `machineView` do Electron — para "o que ele vê")
@@ -23,11 +28,11 @@
 // (o movimento nativo de view/triggers-ui.js).
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { FUNCTIONS, MODELS, UPDATE_EVERY } from "../lib/assistant.js";
+import { FUNCTIONS, MODELS, UPDATE_EVERY, AUTONOMY, AUTONOMY_LABEL } from "../lib/assistant.js";
 import { currentService } from "../service.js";
 import { T } from "../texts/maestro-screen.js";
 import { T as B } from "../texts/maestro.js";
-import { boxModel, historyDays, searchHistory, proposalCounts, metaOf, money, hhmm, spendOf } from "./maestro-calc.js";
+import { boxModel, historyDays, searchHistory, proposalCounts, metaOf, money, hhmm, spendOf, dayLabel, usd, modelName } from "./maestro-calc.js";
 import { boxState, composer, proposalsBlock, answerText, maestroTag, reminderRow, requestOf, poke, whyBanner, waitLine, teal } from "./maestro-box.js";
 import { ICON, alpha, ink, lines, stop, reveal, fadeIn, refade, nextPass, button, segmented, toggle, choice, countPill } from "./triggers-ui.js";
 import { groupColor } from "./groups-calc.js";
@@ -367,6 +372,45 @@ function checkLine(t, id, on, label, onClick, disabled) {
   });
 }
 
+/** As funções do cartão (rodam no pedido mesmo desligadas); as outras só rodam ligadas. */
+const CARD_FNS = new Set(["triage", "review", "permission"]);
+
+/** O nome de uma função (em inglês, o da tradução; em português, o do catálogo do Electron). */
+export const fnName = (id) => T.fnNames?.[id] ?? FUNCTIONS.find((f) => f.id === id)?.title ?? String(id ?? "");
+
+/**
+ * Uma linha do histórico (S2), pronta para desenhar: `when` (a hora, ou o dia e a hora), `name` (a função), `detail`
+ * (a sessão da chamada, ou o aviso) e `right` (o modelo e o custo, ou "aviso"); `bad`: a chamada que deu erro.
+ */
+export function historyLine(r, now = Date.now()) {
+  const day = dayLabel(r.at, now);
+  const when = day === B.today ? hhmm(r.at) : `${day}, ${hhmm(r.at)}`;
+  if (r.kind === "event") {
+    const e = T.auto.event({ title: r.title, body: r.body });
+    return { when, name: fnName(r.fn ?? ""), detail: e.body ? `${e.title} — ${e.body}` : e.title, right: T.historyEvent, bad: false, event: true };
+  }
+  const right = r.model ? `${modelName(r.model)} · ${usd(r.costUsd)}` : T.historyNoModel;
+  return { when, name: fnName(r.fn), detail: r.label ?? "", right: r.ok === false ? `${right} · ${T.historyFail}` : right, bad: r.ok === false, event: false };
+}
+
+function historyCard(t, auto, now) {
+  const rows = Array.isArray(auto?.history) ? auto.history : [];
+  const mirror = auto?.source === "electron";
+  return v_flex().id("ms-hist").w_full().gap(6).px(14).pt(12).pb(12).rounded(14).bg(lines(t).raise).border_1().border_color(lines(t).line)
+    .child(h_flex().gap(10).items_center()
+      .child(div().flex_none().text_size(13).font_semibold().child(T.history))
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(mirror ? T.historyMirror : T.historyHint)))
+    .when(!rows.length, (e) => e.child(div().text_size(12).line_height("17px").text_color(t.muted).child(T.historyEmpty)))
+    .children(rows.map((r, i) => {
+      const l = historyLine(r, now);
+      return h_flex().id(`ms-hist-${i}`).w_full().gap(8).items_center().min_h(24).tooltip(`${l.name} · ${l.detail}`)
+        .child(div().w(84).flex_none().truncate().text_size(11).text_color(t.dim).child(l.when))
+        .child(div().w(150).flex_none().truncate().text_size(12).font_medium().text_color(l.event ? amber(t) : t.foreground).child(l.name))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(l.detail))
+        .child(div().flex_none().text_size(11).text_color(l.bad ? amber(t) : t.dim).child(l.right));
+    }));
+}
+
 function fnCard(t, f, m, set, readOnly) {
   const c = m.config.functions[f.id] ?? {};
   const mm = m.metrics?.[f.id];
@@ -380,16 +424,21 @@ function fnCard(t, f, m, set, readOnly) {
     .child(div().text_size(12).line_height("17px").text_color(t.muted).child(f.what))
     .when(Boolean(f.model), (e) => e.child(choice(t, `ms-fn-${f.id}-m`, c.model ?? f.model, MODELS.map((v) => ({ value: v, label: B.models[v] ?? v, disabled: readOnly })), (v) => setFn({ model: v }), { small: true })))
     .child(div().text_size(10.5).text_color(t.dim).child(f.model ? T.metric(mm, money) : T.noModel))
+    // S2: a autonomia, nas funções que podem agir nas sessões (o `acts` do catálogo)
+    .when(Boolean(f.acts), (e) => e.child(v_flex().gap(4).pt(2)
+      .child(div().text_size(11).text_color(t.muted).child(T.autonomy))
+      .child(choice(t, `ms-fn-${f.id}-a`, c.autonomy ?? "observe", AUTONOMY.map((v) => ({ value: v, label: T.autonomyLabels?.[v] ?? AUTONOMY_LABEL[v], disabled: readOnly })), (v) => setFn({ autonomy: v }), { small: true }))
+      .child(div().text_size(10.5).line_height("15px").text_color(t.dim).child(T.autonomyNote))))
     .when(f.id === "updates", (e) => e.child(v_flex().gap(6).pt(4)
       .child(h_flex().gap(8).items_center().flex_wrap()
         .child(div().text_size(12).text_color(t.muted).child(T.every))
         .child(choice(t, "ms-upd-every", String(upd.every ?? 15), UPDATE_EVERY.map((n) => ({ value: String(n), label: T.minutes(n), disabled: readOnly })), (v) => set({ updates: { every: Number(v) } }), { small: true })))
       .child(checkLine(t, "ms-upd-notify", Boolean(upd.notify), T.notifyUpdates, () => set({ updates: { notify: !upd.notify } }), readOnly))
       .child(div().text_size(11).line_height("16px").text_color(t.dim).child(T.perGroup))))
-    .when(Boolean(f.auto) && f.id !== "updates", (e) => e.child(div().text_size(10.5).line_height("15px").text_color(t.dim).child(T.autoLater)));
+    .when(Boolean(f.auto) && f.id !== "updates", (e) => e.child(div().text_size(10.5).line_height("15px").text_color(t.dim).child(CARD_FNS.has(f.id) ? T.autoCard : T.autoWatch)));
 }
 
-function settingsView(t, m, actions, { width }) {
+function settingsView(t, m, actions, { width, auto = null, now = Date.now() }) {
   const readOnly = m.owner !== true;
   const req = requestOf(actions);
   const set = (patch) => {
@@ -438,6 +487,7 @@ function settingsView(t, m, actions, { width }) {
     .children(rows.map((row, i) => h_flex().id(`ms-fns-${i}`).w_full().gap(10).items_start()
       .children(row.map((f) => fnCard(t, f, m, set, readOnly)))
       .when(row.length < cols, (e) => e.child(div().flex_1()))))
+    .child(historyCard(t, auto, now))
     .child(v_flex().id("ms-set-foot").w_full().gap(8).px(14).pt(12).pb(12).rounded(14).bg(lines(t).raise).border_1().border_color(lines(t).line)
       .child(h_flex().gap(10).items_center()
         .child(div().text_size(13).font_semibold().child(T.talk))
@@ -504,7 +554,7 @@ export function maestroScreen(t, data = {}, actions = null, opts = {}) {
   const listH = Math.max(200, bodyH - headH - bannerH - 36);
 
   let body;
-  if (view === "settings") body = settingsView(t, m, actions, { width: width - 32 });
+  if (view === "settings") body = settingsView(t, m, actions, { width: width - 32, auto: snap?.maestroAuto ?? data?.maestroAuto ?? null, now });
   else if (view === "sees") {
     const cards = seesCards(t, snap, m, actions, now);
     body = mid

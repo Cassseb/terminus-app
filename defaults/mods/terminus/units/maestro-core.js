@@ -43,7 +43,8 @@
 //                'maestro.open'                                 → a conversa num terminal (uma aba)
 //                'maestro.status'                               → o diagnóstico
 //   svc.maestro = { call(o), ask(text), config(), setConfig(patch), live(), why(), view(), history(),
-//                   addReminder(r), removeReminder(id), idle() }
+//                   addReminder(r), removeReminder(id), ledger(), ready(), idle() }
+//                (`ledger` e `ready`, do S2: o livro das chamadas para o histórico da aba, e "o dono com o arquivo lido")
 //                `call({ fn, prompt, asked?, fiveUsed?, label?, oneShot?, forceOn? })` é o `assistant.call` do Electron:
 //                as funções do S2 (diagnóstico, triagem…) e as Atualizações do S3 chamam o modelo por ele, na mesma
 //                fila de uma chamada por vez, com os tetos (`canRun`) e a medição.
@@ -1087,6 +1088,10 @@ export function createMaestro(svc, deps = {}) {
     history: () => data.history.slice(),
     addReminder,
     removeReminder,
+    /** S2: o livro das chamadas (o do dono, ou o do Electron no espelho), da mais velha à mais nova: o histórico da aba. */
+    ledger: () => data.ledger,
+    /** S2: o dono, com o assistant.json já lido (ligado ou não): as funções do assistente master podem olhar. */
+    ready: () => owner() && loaded,
     /** Espera o que está em andamento (as perguntas e os "Fazer" soltos): os testes. */
     idle: async () => {
       while (inflight.size) await Promise.all([...inflight]);

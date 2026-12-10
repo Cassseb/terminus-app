@@ -547,6 +547,92 @@
         "PRICES": "c02a761064266ba4334cbe0d6d4b0ed667e3869202659960f8077db59c938695",
         "DEFAULT_PRICE": "fe0129b7d1ede56b1d65eb2d0318fc3286d7c56bf341e1013f17e981ad81009a"
       }
+    },
+    "assistant-main.js": {
+      "from": "src/main/main.mjs",
+      "kind": "functions",
+      "node": "Electron, fs, path e child_process: a janela, o estado do processo principal, os transcripts e o git",
+      "notes": [
+        "S2: as regras do assistente master que o main.mjs do Electron roda (o diagnóstico, o conflito, a triagem, o revisor, a permissão explicada, o pedido do cartão, o loop, o relógio de 15 s e a sessão que pode ter travada), literais, com os prompts dele. Elas não são puras: leem o estado do processo principal (o `assistant`, o `snapshot`, a janela, os transcripts já lidos, o `log`, o `rebuild`, o `runCmd`), que vem do lib/assistant-host.js (nosso), ligado pela parte `maestro-auto` (units/maestro-auto-core.js) ao svc.maestro do G7 e ao que o app dá. Fora do dono o `assistant` do host é null e todas começam por `if (!assistant…) return`: no espelho nada roda (D1, D7).",
+        "Ficam de fora, por estarem dentro de funções grandes que fazem outras coisas (o `announce`, o `rebuild` e o `ipcMain.handle(\"znotch:assistant\")`): o que dispara cada uma (a pergunta nova, o erro da API, a sessão travada), a nota no cartão e o diagnóstico na linha da sessão, e o pedido do cartão. A parte os refaz com as mesmas condições, citando a origem.",
+        "O `subagentMove` (fs.promises) fica de fora pela trava de lib/: o host tem um igual, com a leitura da pasta pela parte. O `assistantTick` não dá lembrete aqui: o `dueReminders` do host devolve [] (os lembretes são da parte `maestro`, units/maestro-core.js, com a mesma regra)."
+      ],
+      "imports": [
+        "import { editsIn, fileConflicts, parseJsonBlock, asksForRelease, isBigQuestion, loopIn } from './assistant.js';",
+        "import { stuckSince } from './notices.js';",
+        "import { assistant, snapshot, win, rebuild, log, runCmd, path, Notification, NOTE_ICON, transcriptFor, transcripts, feedChanges, subagentMoves, subagentMove } from './assistant-host.js';"
+      ],
+      "consts": [
+        "BOOT_AT",
+        "fiveUsedNow",
+        "shortText",
+        "diagnoses",
+        "diagnosing",
+        "conflictsAnnounced",
+        "cardNotes",
+        "cardWorking",
+        "JSON_ONLY",
+        "loopsAnnounced"
+      ],
+      "lets": [
+        "lastSentJson"
+      ],
+      "functions": [
+        "stuckOf",
+        "diagnoseSession",
+        "checkConflicts",
+        "noteCard",
+        "cardAsk",
+        "assistOnPending",
+        "checkLoops",
+        "assistantTick"
+      ],
+      "exports": [
+        "BOOT_AT",
+        "shortText",
+        "diagnoses",
+        "diagnosing",
+        "conflictsAnnounced",
+        "cardNotes",
+        "cardWorking",
+        "loopsAnnounced",
+        "JSON_ONLY",
+        "stuckOf",
+        "diagnoseSession",
+        "checkConflicts",
+        "noteCard",
+        "cardAsk",
+        "assistOnPending",
+        "checkLoops",
+        "assistantTick"
+      ],
+      "originalSha256": "2a553baa526dbb9ca355abf7aadfc53bbb95adf4e25dfadd239cfa4db6d702fa",
+      "copySha256": "ccbeafc3f1a6dadde546cdad98c711d92381a676dea32fc6dccc864b986ccfd7",
+      "functionSha256": {
+        "stuckOf": "8e91e19c33fea4e49a81e4b1f006f41a257f7a5e10ee13ab0903389fcb93669b",
+        "diagnoseSession": "1fddea20dcc5c478eabe21f32778b50a4367e1525c20b2adbe82502515a77261",
+        "checkConflicts": "b8156e7c8b48c4959cdccbd67139bb803d28d75b664fef33f089252d176b479d",
+        "noteCard": "f0ca8b06f45e85c8f412fd774182a2fab8bd309d5a4eb308558775c78364bf42",
+        "cardAsk": "a048b36b14ac7b88b57aa01a78b87341a3a9eabdc4767c46b923468019e983c8",
+        "assistOnPending": "03ec96f956be8c04f8e0b530631bedf155ce97d6d2070affe22d4074b9abee29",
+        "checkLoops": "1e97ef9187a962a4ada004aec9867511ff79b0e843eebd1d86da379d9ad6843b",
+        "assistantTick": "31ee6c73431ea9a7f48f13d507fedab517a5fe603779de0dae06af96fdc96bfc"
+      },
+      "constSha256": {
+        "BOOT_AT": "82b361e1270bbdb926268e2e6ef0f9db445c0762a098a2e6dd04babf743ca25b",
+        "fiveUsedNow": "68accd0ba037ba743df2970fd13df0f451e13627d6af3920245d038da138dabf",
+        "shortText": "65c4bed3d5ec24543cd5753c83f84ad69f9a87ecf7f61b5defb6292364caf0fc",
+        "diagnoses": "4bdfe53eef0d67cd28ff79fbe3e7c8330826105e07b73b3d3021711c6e205958",
+        "diagnosing": "9433df43e1243d72aec76ad8567a59075a6ff0183de67c8fb414c8cbeef60423",
+        "conflictsAnnounced": "e2f8a6d25f1fccf6115bc1a9b575e58cb9ffe9d85611dcd906dc8a5aa228acec",
+        "cardNotes": "46578875e7b904e17d93f9332dfbc9cc65112835ea013e0c21db18ba2f1a6420",
+        "cardWorking": "62ad080dc0912c8de6e05da791ac90dadbd2c43049d4bb66147676648619e780",
+        "JSON_ONLY": "c5d6cab7dfda6363e29011af18ab8a2fa014b787182d8d634841242f2bf84f89",
+        "loopsAnnounced": "56d4097fd66ae00c1e3319dc12b51d6c0bd9f06b9fc1fa47b0fe28bd1239dcc2"
+      },
+      "letSha256": {
+        "lastSentJson": "29e0ca6d61382fd84a6e5002a20ada50842b62dc125e2e7dd51209487bd06f5f"
+      }
     }
   },
   "tests": {
