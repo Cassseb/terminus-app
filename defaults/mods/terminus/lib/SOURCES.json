@@ -266,7 +266,8 @@
         "PLUGIN_MARK": "f80d8d0659684e2eec63228b317f0627dd632fbae401798e3c74f2f5550e8e87",
         "OLD_PLUGIN_MARK": "97a539d524a020853f2316ccdba4f861363a9339849444acaa4484a0a0642600",
         "PLUGIN_VERSION": "512de406a0ab9695e32db5d06cd02e1fe0af687a248e108e8c89dc50c523ad10"
-      }
+      },
+      "functionSha256": {}
     },
     "doctor.js": {
       "from": "src/main/doctor.mjs",
@@ -448,6 +449,104 @@
       "patches": [],
       "originalSha256": "0fc37f14881b08aaca4942c0356e0bf79e1b06054769bb4ef7a34af8c6f7c2e6",
       "copySha256": "66659c31e68c0c0b48bb526de07c24724c98c81e8af9737bb3721ff8cc209d68"
+    },
+    "oauth.js": {
+      "from": "src/main/oauth.mjs",
+      "kind": "functions",
+      "node": "fs e node:crypto: ler a credencial do disco (readToken, readCredential) e o sha256 da marca",
+      "notes": [
+        "S8: a credencial o mod lê de forma assíncrona (units/usage-core.js, o mesmo caminho do readCredential: o arquivo e, no Mac, o `security`) e a entrega ao fetchUsage pelo `credential`; o `readToken` do import é um esboço sem leitura (o fetchUsage só o chama quando não há `credential`). O `AbortSignal` e o `createHash` também vêm do lib/oauth-host.js: o app não tem AbortSignal (o fetch dele não aceita `signal`: quem cumpre os 15 s é a parte) nem node:crypto (o sha256 é o de lib/sha256.js)."
+      ],
+      "imports": [
+        "import { AbortSignal, createHash, readToken } from './oauth-host.js';"
+      ],
+      "consts": [
+        "USAGE_URL",
+        "TIMEOUT_MS",
+        "BACKOFF_FLOOR_S",
+        "BACKOFF_CAP_S",
+        "LABELS",
+        "KIND_TO_ID",
+        "LEGACY_FIELDS",
+        "ORDER",
+        "MESSAGES",
+        "STATUSLINE_FRESH_MS",
+        "MIN_INTERVAL_MS"
+      ],
+      "functions": [
+        "isoToMs",
+        "parseUsageResponse",
+        "backoffSeconds",
+        "parseRetryAfter",
+        "parseCredential",
+        "fetchUsage",
+        "applyResult",
+        "tokenTag",
+        "forAccountChange",
+        "credentialLagging",
+        "shouldFetch"
+      ],
+      "exports": [
+        "TIMEOUT_MS"
+      ],
+      "originalSha256": "66f6895e859c5cb19978ecde852ce07d63941bf2c191e36c8bd5d1fe539f4877",
+      "copySha256": "fa87326e3042427a3e5d7ca0a0d5bd8e27896197eab6adb811db4f458624b400",
+      "functionSha256": {
+        "isoToMs": "6b4e2d40cd1094d126f847cc0b9cb51fe24f23b57ac06ba1c25ad9caa1dafc52",
+        "parseUsageResponse": "28f93dd2f779ba39c513f428aecc3733000b00fae156074d99bd3f883fa8ee78",
+        "backoffSeconds": "9e977fed86a8fd8f0319a1b7c7c0cbff00690dbfbb94b1a3e80213e09532885c",
+        "parseRetryAfter": "d521653e4f625ae2c960dffa4cc772c5f1cee847bbd7bbbd88787cca3662e7ac",
+        "parseCredential": "8c1726ee771163be0c3e611cbd2c404549c7e22e9eb87625d2376a05ae71d006",
+        "fetchUsage": "898b3a8be5cef6c10609578ed907e9addc48c89ff1cf0a6d5ecf95f3a70fff1f",
+        "applyResult": "6b87dc69b666ed4d196bffad25eb1edb3ed6357b01065eabcdf6f4ab196a62a2",
+        "tokenTag": "960019971eb8aa63494691cb73e6854ddd65752ac0e3ecde06b6e58244ad06af",
+        "forAccountChange": "090bc1e37eaab1f0cd7862693446086375026be4a0572c8a333e76ccc9b4ce31",
+        "credentialLagging": "928ed1d0a9a272667de680366829b4efd5d434833937a2f33522e2d75d591c17",
+        "shouldFetch": "4d3fa873b79398bf6b45ec725a38aa5d52f45f22aeb6ae4415ad9c10cce45a32"
+      },
+      "constSha256": {
+        "USAGE_URL": "fa66599d7e3452abbcf7b7bd7a9991c1ee161e98d67c207cd5fed389f147e9cd",
+        "TIMEOUT_MS": "474d41769e23ea39c2dfd4ecf60600da5da860c0b7e2e814d272ef689003d992",
+        "BACKOFF_FLOOR_S": "2d47ee181a172e08adb1f8ce2c30cce4e489c46ed56d30d741122ff1bbaacf04",
+        "BACKOFF_CAP_S": "435de5a51a436b163b0ea14a77857646ac1c130b9b51a3a21f6b7d589ede7a8f",
+        "LABELS": "e76aeb12583cef969e6c12c8556570d1b33b314c473ccf47f94797e90ecb1df0",
+        "KIND_TO_ID": "8a49e972b8dd25936eae6e442440578b88c01bfacd95993480dff6ce0cae1c9f",
+        "LEGACY_FIELDS": "66065dbbc110d97dc89903b17236b18b3e7a9d6f3ba66fade8e69cd9968db84e",
+        "ORDER": "9aecb2c811148ff0311b7e28a56c12d856fa402e620a196043e2421f43c29ecc",
+        "MESSAGES": "a047f241e8f2147dcb41a50b83b9006ab0b302d11203ae70b961ef5eb9efe7f8",
+        "STATUSLINE_FRESH_MS": "3ffc4b60398fca693159956db8279368b3fa413aa9a1a4b610b86c36770b18fe",
+        "MIN_INTERVAL_MS": "785ba53c13a9fed666bca55cdd79fb5b21007952d607047e711e322a1cdc9e7d"
+      }
+    },
+    "ledger.js": {
+      "from": "src/main/ledger.mjs",
+      "kind": "functions",
+      "node": "fs, path e readline: listar e ler os transcripts (listTranscripts e a classe Ledger)",
+      "notes": [
+        "S8: a varredura (o listTranscripts e a classe Ledger, com a leitura incremental de cada transcript, o prune e o toJSON) roda em Rust, src/terminus_ledger.rs (ledgerPass), com as mesmas regras: 1,4 GB de transcripts não cabem no QuickJS. Aqui ficam as contas que ela segue (o preço, o custo, a linha), e terminus-tests/ledger-fixture.test.mjs prende o Rust e o Electron ao mesmo resultado."
+      ],
+      "consts": [
+        "KEEP_MS",
+        "PRICES",
+        "DEFAULT_PRICE"
+      ],
+      "functions": [
+        "priceFor",
+        "costOf",
+        "parseLine"
+      ],
+      "originalSha256": "6caea4e9ed8349fce670b9106030ca65f18589c4f923a754f532f7936922f617",
+      "copySha256": "412d32ae273710bfa13c345223657a507965c82ae20139bbab62fbba623bfe9a",
+      "functionSha256": {
+        "priceFor": "fd731448fabb396b6cae5a3dcd551909c0efb11731466de830473a0da4524ea8",
+        "costOf": "d211e7f9ca048308198cdca4803d5aa00482b50da5b7f42a65ae899b6c9f3add",
+        "parseLine": "576554c7a4a9c98505ce6666b4fba8e35d4df36fa944bd06955ec245b6a5c7e5"
+      },
+      "constSha256": {
+        "KEEP_MS": "6722a35bf0d662dd5d0edec6b02ae56b5122e15913084599d68b10526a3b61c8",
+        "PRICES": "c02a761064266ba4334cbe0d6d4b0ed667e3869202659960f8077db59c938695",
+        "DEFAULT_PRICE": "fe0129b7d1ede56b1d65eb2d0318fc3286d7c56bf341e1013f17e981ad81009a"
+      }
     }
   },
   "tests": {
@@ -731,6 +830,54 @@
       "patches": [],
       "originalSha256": "929a068291bc6abef562f42be8e5ed3fb828d876687d76fc03c3ad424768bb7a",
       "copySha256": "5932f65a63b6adc921ff89ba6140682dbc4cf14f6c7d51e972af6d5b076c8ff7"
+    },
+    "oauth.test.mjs": {
+      "from": "src/main/oauth.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro e sem dados de pessoas: os dois do fetchUsage leem a credencial do disco pelo readToken (fs), que no mod é assíncrono e chega pelo `credential`; os dois da troca de conta trazem nomes de pessoas nos dados. Os equivalentes (com o `credential` e com nomes fictícios) estão em terminus-tests/usage-unit.test.mjs."
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { parseUsageResponse, backoffSeconds, applyResult, shouldFetch } from '../../defaults/mods/terminus/lib/oauth.js';"
+      ],
+      "consts": [
+        "NOW"
+      ],
+      "only": [
+        "limits[] vira janelas; sessão primeiro, semanal depois",
+        "a sessão que saiu de limits no reset volta pelo campo nomeado",
+        "janela sem reset em limits[] é descartada; percentual ausente também",
+        "back-off: 60 s dobrando até 15 min; Retry-After só sobe o piso",
+        "429 grava o prazo; o sucesso seguinte zera a sequência",
+        "falha de rede mantém a leitura boa; falta de login a apaga",
+        "não consulta com statusline fresca, nem durante o back-off"
+      ],
+      "originalSha256": "5ac8e4618065642f6f46b63a8afc3b11b1468c82b3c239eaa606ced910e6e4bc",
+      "copySha256": "62070dcb8e5e50a3dfe7e2efde8e25bc1b3de9a0223e3ef9214cb0b98c8def77",
+      "constSha256": {
+        "NOW": "9cbfd7de018f0f06b58ce5d9c13ad07642d5ed330d4ca5fe4a364aa87dfe3b37"
+      }
+    },
+    "ledger.test.mjs": {
+      "from": "src/main/ledger.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes das contas (costOf, parseLine): os da leitura incremental usam a classe Ledger, com fs, que no app é o Rust (src/terminus_ledger.rs) — os mesmos casos estão nos testes de lá (cargo test) e em terminus-tests/ledger-fixture.test.mjs. O `NOW` e a `line` vêm de terminus-tests/ledger-data.mjs, iguais aos de lá."
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { costOf, parseLine } from '../../defaults/mods/terminus/lib/ledger.js';",
+        "import { NOW, line } from '../ledger-data.mjs';"
+      ],
+      "only": [
+        "custo pesa cada tipo de token pelo preço do modelo",
+        "só resposta com usage vira registro"
+      ],
+      "originalSha256": "3542a670465d34429d9105efab165edb49fa3a524f598e56ea8d659365c26eba",
+      "copySha256": "745004c441e9588eabc68f7a7a624dbf8bcc4557de3336deb415423a435a72fe"
     }
   },
   "assets": {

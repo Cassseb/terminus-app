@@ -20,8 +20,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
 // ── Terminus R1: o correio, os processos, a entrada, os arquivos grandes e a imagem
-// colada, em arquivos nossos; a máquina (S1) e o livro-razão (S8) já registrados,
-// vazios. Cada parte põe as funções dela pelo `register`; as declarações ficam no
+// colada, em arquivos nossos; a máquina (S1) e o livro-razão (S8), registrados aqui.
+// Cada parte põe as funções dela pelo `register`; as declarações ficam no
 // bloco do R1 no começo de DECLARATIONS. ──
 #[path = "terminus_relay.rs"]
 mod relay;
@@ -78,6 +78,11 @@ export function machine(): Promise<{ platform: "win32" | "darwin" | "linux" | "o
 export function topProcesses(n?: number): Promise<{ pid: number; ppid: number; name: string; mb: number; start: number | null }[]>;
 /** Encerra o processo e tudo o que ele abriu (Windows: TerminateProcess em cada um; Mac e Linux: SIGTERM em cada um) e espera até 5 s ele sair. Recusa o sistema (pids até 4) e o próprio app. Já fechado: `ok` com killed 0. */
 export function killTree(pid: number): Promise<{ ok: true; killed: number } | { error: string }>;
+// ── Terminus S8 (src/terminus_ledger.rs): o livro-razão ──
+/** Uma passada do livro-razão (o ledger-worker do Electron): na primeira vez carrega o `cacheFile` (o ledger.json, `{ v: 1, files, buckets }`) e o guarda na memória; lê o que cresceu em cada transcript de `root` (~/.claude/projects) dos últimos 8 dias; poda; e, se mudou, grava o `cacheFile` (temporário trocado no lugar, só se ele ainda é o que se leu ou gravou: `saved` diz o tamanho e a hora). `foreign`: outro programa gravou o `cacheFile` — nada se grava e a memória é esquecida. `busy`: outra passada está no meio. `rebuilt`: o arquivo era de outros caminhos e foi refeito do zero. Só na pasta pessoal. */
+export function ledgerPass(root: string, cacheFile: string, o?: { now?: number }): Promise<{ ok: true; changed: boolean; rebuilt: boolean; files: number; sessions: number; read: number; ms: number; saved: { size: number; mtime: number } | null } | { foreign: true; current: { size: number; mtime: number } | null } | { busy: true }>;
+/** Esquece o livro-razão da memória (o próximo `ledgerPass` relê o arquivo). */
+export function ledgerForget(): Promise<null>;
 // ── fim do bloco do R1 ──
 /** The end of a text file: at most `bytes` (default 1 MiB), starting at a line. Null if it doesn't exist. */
 export function readTail(path: string, bytes?: number): Promise<string | null>;
