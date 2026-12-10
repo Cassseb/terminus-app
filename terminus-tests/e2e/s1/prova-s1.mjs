@@ -15,7 +15,8 @@
 //                             e o ~/.claude/settings.json têm o mesmo sha256
 //
 // Variáveis: PROVA (padrão ~/terminus-herdr/prova-s1), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe), TM (padrão
-// ~/terminus-herdr/prova3/core/tm.exe), PROVA_X0 (de onde vêm o settings.json e o shared.json). ~ é a pasta pessoal de quem roda.
+// ~/terminus-herdr/prova3/core/tm.exe), PROVA_X0 (de onde vêm o settings.json e o shared.json), SESSAO (a sessão do núcleo;
+// padrão prova-s1 — use uma nova a cada rodada). ~ é a pasta pessoal de quem roda.
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -29,7 +30,9 @@ const PROVA = (process.env.PROVA || `${HOME}/terminus-herdr/prova-s1`).replace(/
 const EXE = process.env.TERMINUS_EXE || `${PROVA}/app/terminus/terminus.exe`;
 const TM = process.env.TM || `${HOME}/terminus-herdr/prova3/core/tm.exe`;
 const PROVA_X0 = (process.env.PROVA_X0 || `${HOME}/terminus-herdr/prova-x0`).replace(/\\/g, '/');
-const SESSION = 'prova-s1';
+// a sessão do núcleo: uma nova por rodada (SESSAO). O núcleo guarda os espaços de cada sessão; repetida, a prova abre por
+// cima das abas das rodadas anteriores, e os comandos do mod de teste vão para uma cópia que não está à vista
+const SESSION = process.env.SESSAO || 'prova-s1';
 const CANAL = '\\\\.\\pipe\\terminus-relay-prova-s1';
 const ELECTRON = `\\\\.\\pipe\\terminus-relay-${(os.userInfo().username || 'u').replace(/[^\w.-]/g, '_')}`;
 // as pastas do Terminus em Electron (lib/paths.js, dirsFor): só lidas
@@ -45,6 +48,7 @@ const ELECTRON_STATE_FILE = path.join(ELECTRON_STATE, 'state.json');
 const CONFIG = `${PROVA}/casa/terminus/config.json`;
 const APPLOG = `${PROVA}/log/app.log`;
 const MODLOG = `${PROVA}/log/s1.log`;
+const MODCMD = `${PROVA}/log/s1-cmd.json`;
 const STATE = `${PROVA}/antes/estado.json`;
 const FOTOS = `${PROVA}/fotos`;
 const win = (p) => p.replace(/\//g, '\\');
@@ -66,6 +70,8 @@ function cleanEnv(extra = {}) {
   for (const k of Object.keys(env)) if (/^claude/i.test(k)) delete env[k]; // CLAUDECODE, CLAUDE_CODE_*, CLAUDE_PID, CLAUDE_EFFORT…
   env.HERDR_APP_HOME = win(`${PROVA}/casa`);
   env.HC_SESSION = SESSION;
+  // o núcleo da prova (a pasta do TM), não o que estiver no PATH (o instalado)
+  env.HERDR_CORE_DIRS = win(path.dirname(TM));
   env.TERMINUS_DATA_DIR = win(`${PROVA}/dados`);
   return { ...env, ...extra };
 }
@@ -129,11 +135,14 @@ async function op(name, payload = {}, ms = 30_000) {
 }
 
 let seq = 0;
-/** Uma função do Rust pelo mod de teste, com o tempo que levou. */
+/**
+ * Uma função do Rust pelo mod de teste, com o tempo que levou. O pedido vai pelo arquivo que o mod lê a cada 300 ms (o
+ * `nextCommand` da janela é um canal só, o do painel: ver mod-s1.mjs); a resposta, pelo log dele.
+ */
 async function rust(o, ms = 30_000) {
   const id = `${Date.now()}-${++seq}`;
-  const r = await terminus(['do', `s1prova.op ${JSON.stringify({ ...o, id })}`]);
-  if (r.code) return { error: `terminus do: ${r.code} ${r.stderr || r.stdout}` };
+  fs.writeFileSync(`${MODCMD}.tmp`, JSON.stringify({ ...o, id }));
+  fs.renameSync(`${MODCMD}.tmp`, MODCMD);
   return (await waitFor(() => modLog().find((x) => x.ev === 'act' && x.id === id), ms)) ?? { error: 'sem resposta no log' };
 }
 
@@ -169,6 +178,7 @@ async function monta() {
   const antes = Object.fromEntries(Object.entries(ELECTRON_FILES).map(([k, f]) => [k, sha(f)]));
   fs.writeFileSync(STATE, JSON.stringify({ antes, electronPipe: pipes().includes(path.basename(ELECTRON)) }, null, 2));
   fs.writeFileSync(MODLOG, '');
+  fs.rmSync(MODCMD, { force: true });
   // Os limites: com dataDir e stateDir próprios o painel lê feed/, state.json e ledger.json próprios — vazios, o painel diz
   // "Nenhuma leitura de limite ainda" (a prova de 09/12). Aqui vai uma CÓPIA dos do Electron (só lidos, nunca gravados): os
   // feeds da statusline, o state.json (a consulta de uso e o histórico dos limites) e o ledger.json (o custo de cada sessão).
@@ -203,11 +213,13 @@ async function abre() {
   await sleep(1500);
   await terminus(['do', 'space.new', JSON.stringify({ name: 'prova-s1', folder: win(`${PROVA}/trabalho`) })]);
   await sleep(1500);
-  // o mod de teste fica à vista enquanto roda as funções (os comandos só chegam à cópia visível); o painel, depois
+  // o painel fica à vista (o `terminus.op` só chega a uma cópia à vista); o mod de teste lê os pedidos de um arquivo
   const painel = await terminus(['do', 'tab.new', JSON.stringify({ name: 'terminus', mod: 'terminus', focus: true })]);
   const mod = await terminus(['do', 'tab.new', JSON.stringify({ name: 's1', mod: 's1prova', focus: true })]);
   const tabId = (r) => { try { return JSON.parse(r.stdout).tab; } catch { return null; } };
   saveState({ painelTab: tabId(painel), modTab: tabId(mod) });
+  await sleep(1500);
+  await terminus(['do', 'tab.select', JSON.stringify({ id: tabId(painel) })]);
   const modo = await waitFor(() => appLines().find((l) => l.startsWith('serviço: modo')), 30_000);
   const init = await waitFor(() => modLog().find((x) => x.ev === 'init'), 20_000);
   out({ abriu: true, pid: child.pid, mod: mod.stdout.trim() || mod.stderr.trim(), painel: painel.stdout.trim() || painel.stderr.trim(), modo, modInit: Boolean(init) });

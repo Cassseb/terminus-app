@@ -1,14 +1,21 @@
 // Mod de teste da prova do S1 (a máquina em Rust: machine, topProcesses, killTree). O prova-s1.mjs o copia para
 // <prova>/casa/mods/s1prova/main.js (troca __PROVA__). Este arquivo é .mjs só para morar em terminus-tests/e2e/s1.
-// Por `terminus do 's1prova.op {json}'`: uma função por vez, com o tempo que ela levou; tudo vai para <prova>/log/s1.log.
+// O pedido chega por um arquivo, <prova>/log/s1-cmd.json ({ k, id, ... }), lido a cada 300 ms: uma função por vez, com o
+// tempo que ela levou; tudo vai para <prova>/log/s1.log. NÃO pelo `nextCommand`: na janela do app ele é um canal só para
+// todos os mods (o do primeiro que importou o `herdr`, aqui o painel do Terminus) — o laço deste mod roubava os
+// `terminus.op` do painel, e os `s1prova.op` iam para um canal que ninguém lia (a prova de 09/12).
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { machine, topProcesses, killTree } from "terminus";
-import { theme, nextCommand, readTextFile, writeTextFile } from "herdr";
+import { theme, readTextFile, writeTextFile } from "herdr";
 
 const LOG = "__PROVA__/log/s1.log";
+const CMD = "__PROVA__/log/s1-cmd.json";
 let CHAIN = Promise.resolve();
-let STARTED = false;
+let COPIES = 0;
+/** O último pedido atendido e se há um em curso (no módulo: duas cópias vivas não atendem o mesmo pedido duas vezes). */
+let lastId = null;
+let busy = false;
 
 function log(obj) {
   const line = JSON.stringify({ t: Date.now(), ...obj }) + "\n";
@@ -57,6 +64,12 @@ async function act(o) {
     else if (o.k === "kill") r.v = await killTree(o.pid);
     else if (o.k === "ping") r.v = true;
     else if (o.k === "snap") r.v = snapSummary();
+    else if (o.k === "dump") {
+      // o retrato inteiro num arquivo da prova (para desenhar as vistas no Node com os dados de verdade)
+      const svc = globalThis.__terminusService;
+      await writeTextFile("__PROVA__/log/snap.json", JSON.stringify(svc && !svc.retired ? svc.snap : null), null);
+      r.v = true;
+    }
   } catch (e) {
     r.error = errorText(e);
   }
@@ -66,16 +79,33 @@ async function act(o) {
 
 export default class S1Prova extends View {
   init(_props, cx) {
-    if (STARTED) return;
-    STARTED = true;
+    // cada cópia olha o arquivo (o app refaz a cópia quando o layout muda); o pedido é atendido uma vez só
+    const copy = ++COPIES;
     cx.spawn(async () => {
-      await log({ ev: "init" });
-      for (;;) {
-        const c = await nextCommand();
-        let o = null;
-        try { o = JSON.parse(c.slice(c.indexOf("{"))); } catch (e) { await log({ ev: "cmd-error", error: errorText(e), head: c.slice(0, 60) }); }
-        if (o && o.k) await act(o);
-      }
+      await log({ ev: "init", copy });
+    });
+    cx.timer.every(300, (cx) => {
+      if (busy) return;
+      busy = true;
+      cx.spawn(async () => {
+        try {
+          const text = await readTextFile(CMD);
+          let o = null;
+          try {
+            o = text ? JSON.parse(text) : null;
+          } catch {
+            o = null; // meio escrito: na próxima volta
+          }
+          if (o && o.k && o.id && o.id !== lastId) {
+            lastId = o.id;
+            await act(o);
+          }
+        } catch (e) {
+          await log({ ev: "cmd-error", error: errorText(e), copy });
+        } finally {
+          busy = false;
+        }
+      });
     });
   }
 
