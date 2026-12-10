@@ -259,13 +259,23 @@ jobs:
           tar -xzf dist/terminus-windows-x86_64.tar.gz -C smoke
           if ($LASTEXITCODE) { throw "unpack failed" }
           Get-ChildItem smoke/terminus | Format-Table Name, Length
-          foreach ($f in "terminus.exe", "terminus.svg", "LICENSE", "THIRD-PARTY-NOTICES", "TERMINUS-NOTICE.md") {
+          foreach ($f in "terminus.exe", "terminus-agent.exe", "terminus.svg", "LICENSE", "THIRD-PARTY-NOTICES", "TERMINUS-NOTICE.md") {
             if (-not (Test-Path "smoke/terminus/$f")) { throw "the package has no $f" }
           }
           $want = "terminus " + (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           $v = (& smoke/terminus/terminus.exe --version | Out-String).Trim()
           Write-Host "version: $v"
           if ($v -ne $want) { throw "expected '$want', got '$v'" }
+          # terminus-agent (S6a): the agents' side, without Node. The Stop hook
+          # blocks an ending without the Terminus mark (in a folder of its own).
+          $agent = (& smoke/terminus/terminus-agent.exe --version | Out-String).Trim()
+          Write-Host "agent: $agent"
+          if ($agent -notmatch '^terminus-agent \d+\.\d+\.\d+$') { throw "terminus-agent --version: '$agent'" }
+          $env:TERMINUS_DATA_DIR = Join-Path $PWD "smoke/agent-data"
+          $stop = ('{"session_id":"smoke","last_assistant_message":"Feito."}' | & smoke/terminus/terminus-agent.exe hook stop | Out-String)
+          Remove-Item Env:TERMINUS_DATA_DIR
+          Write-Host "hook stop: $stop"
+          if (-not $stop.StartsWith('{"decision":"block"')) { throw "terminus-agent hook stop did not block" }
           $help = & smoke/terminus/terminus.exe --help | Out-String
           Write-Host $help
           if ($help -match 'herdr-app|herdr-core|Herdr ') { throw "help still names Herdr" }
@@ -321,6 +331,8 @@ jobs:
           mkdir -p smoke && tar -xzf dist/terminus-macos-aarch64.tar.gz -C smoke
           v=$(smoke/Terminus.app/Contents/MacOS/Terminus --version); echo "version: $v"
           case "$v" in "terminus "*) ;; *) echo "expected 'terminus <version>'"; exit 1 ;; esac
+          a=$(smoke/Terminus.app/Contents/MacOS/terminus-agent --version); echo "agent: $a"
+          case "$a" in "terminus-agent "*) ;; *) echo "expected 'terminus-agent <version>'"; exit 1 ;; esac
       # The account's artifact quota is full: the package goes to a draft
       # release of this private repository (never published, visible only to
       # the repository's people), replaced on every push to main; a branch
@@ -337,3 +349,35 @@ jobs:
           gh release create "$TAG" dist/terminus-macos-aarch64.tar.gz -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "Terminus CI (Mac, $GITHUB_REF_NAME) ${GITHUB_SHA::7}" \
             --notes "Rascunho da CI, nunca publicado: o pacote do app para Mac do commit $GITHUB_SHA ($GITHUB_REF_NAME), para provas. Substituído a cada rodada deste ramo."
+
+  # Terminus (S6a): terminus-agent, the agents' side without Node (the mail's
+  # MCP server and the Claude Code hooks, crates/terminus-agent): its tests,
+  # and the parity with the Electron app's scripts (parity/run.mjs: the same
+  # inputs to the original .cjs and to the binary, the outputs compared byte by
+  # byte). It only needs serde_json: no build cache. macOS only when asked.
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.macos && '["ubuntu-22.04", "windows-2022", "macos-15"]' || '["ubuntu-22.04", "windows-2022"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests (terminus-agent)
+        run: cargo test --locked -p terminus-agent
+      - name: Build (terminus-agent)
+        run: cargo build --locked -p terminus-agent
+      - name: Parity with the Electron scripts
+        run: node crates/terminus-agent/parity/run.mjs "target/debug/terminus-agent${{ runner.os == 'Windows' && '.exe' || '' }}"

@@ -34,7 +34,18 @@ export const svg = (p) => { const e = el('svg'); e.__node.props.src = p; return 
 export const InputState = {};
 export const Input = {};
 `;
-const MODS = { 'gpui-kit': GPUI, 'gpui-base': GPUI };
+// o herdr e o terminus de mentira: view/limits.js (o bloco da máquina no painel compacto) os importa
+const HERDR = `
+export const settings = () => ({ zoom: 1 });
+export const theme = () => ({});
+export const appHome = () => '';
+export const terminals = () => [];
+export const run = () => null;
+export const shared = () => undefined;
+export const setShared = () => null;
+`;
+const TERMINUS = `export const readTail = () => null;`;
+const MODS = { 'gpui-kit': GPUI, 'gpui-base': GPUI, herdr: HERDR, terminus: TERMINUS };
 const HOOKS = `
 const mods = ${JSON.stringify(MODS)};
 export async function resolve(specifier, context, next) {
@@ -50,7 +61,7 @@ const { machineScreen } = screen;
 const calc = await import('../defaults/mods/terminus/view/machine-calc.js');
 const { byLanguage } = await import('../defaults/mods/terminus/texts/machine.js');
 const { createMachine } = await import('../defaults/mods/terminus/units/machine-core.js');
-const { limitsView } = await import('../defaults/mods/terminus/view/limits.js');
+const { limitsView, machineView } = await import('../defaults/mods/terminus/view/limits.js');
 
 const { pt: P, en: E } = byLanguage;
 const t = new Proxy({}, { get: (_o, k) => (typeof k === 'string' ? '#808080' : undefined) });
@@ -249,15 +260,15 @@ test('o botão ↗ do cartão abre a aba Máquina (pelas ações, ou pelo servi�
   click(byId(machineCard(t, { snap, now: NOW }, null), 'machine-open'));
 });
 
-test('o cartão fica no fim da coluna dos limites', async () => {
+test('o painel compacto: a máquina é um bloco dela (o título e o cartão), fora da coluna dos limites', async () => {
   const snap = await machineSnap();
   snap.limits = { windows: [], note: null };
-  const col = limitsView(t, snap, NOW);
-  assert.ok(ids(col).includes('machine-card-reveal'));
-  const kids = node(col).kids;
-  assert.equal(node(kids[kids.length - 1]).props.id, 'machine-card-reveal');
-  const without = limitsView(t, { limits: { windows: [], note: null } }, NOW);
-  assert.ok(!ids(without).includes('machine-card-reveal'), 'sem amostra não há cartão');
+  const block = machineView(t, snap, NOW);
+  assert.equal(node(block).props.id, 'terminus-machine');
+  assert.ok(texts(block).includes('MÁQUINA'));
+  assert.ok(ids(block).includes('machine-card-reveal'));
+  assert.ok(!ids(limitsView(t, snap, NOW)).includes('machine-card-reveal'), 'a coluna dos limites não repete o cartão');
+  assert.equal(machineView(t, { limits: { windows: [], note: null } }, NOW), null, 'sem amostra não há bloco');
 });
 
 // ── a aba ──────────────────────────────────────────────────────────────────────────────────────

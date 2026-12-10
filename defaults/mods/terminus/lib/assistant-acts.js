@@ -1,4 +1,4 @@
-// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/shared/assistant-acts.mjs, c2601d8), sem mudar a lógica.
+// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/shared/assistant-acts.mjs, 915b00b), sem mudar a lógica.
 // Só os imports apontam para .js.
 // Terminus: actSummary usa Date#toLocaleString("pt-BR", …) só para mostrar a hora de um lembrete; o QuickJS não tem Intl e ignora o locale (a hora sai em outro formato, sem efeito nas regras). Não mudei, para não divergir do original.
 // A origem e o sha256 do original estão em lib/SOURCES.json; mexer aqui quebra terminus-tests/lib-sources.test.mjs.

@@ -4,7 +4,7 @@
 // O ajudante é SÓ lido e usado contra pids desta prova. Variável: TERMINUS_WIN (o caminho do ajudante).
 import { tm, run, out, sleep } from './comum.mjs';
 
-const WIN = process.env.TERMINUS_WIN || 'C:/Users/ana/znotch/bin/terminus-win.exe';
+const WIN = process.env.TERMINUS_WIN || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/znotch/bin/terminus-win.exe';
 const res = [];
 const pidOf = async (t) => JSON.parse((await tm(['get', t, '--json'])).stdout);
 const helper = async (args, input) => {

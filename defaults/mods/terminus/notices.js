@@ -2,6 +2,10 @@
 // app avisa (com som) quando terminam ou precisam de você sem você olhar; aqui ficam as que rodam
 // fora dele (outro terminal, o VS Code). Enquanto o Terminus em Electron está aberto, ele já avisa
 // dessas: o painel fica quieto para o aviso não chegar em dobro.
+// O nome é o da tela (view/notch-calc.js, sessionTitle): o apelido, o título sem o "(Branch)", ou a pasta quando o
+// título é a resposta de um cartão — "a) Sim (recomendado) (Branch) terminou" não diz qual sessão é.
+
+import { sessionTitle } from './view/notch-calc.js';
 
 /**
  * O que avisar entre dois retratos.
@@ -15,7 +19,7 @@ export function noticesBetween(prev, next) {
     if (s.where?.canAnswer !== false) continue; // numa aba do Terminus: o app avisa
     const p = before.get(s.id);
     if (!p) continue; // acabou de aparecer: não é uma mudança
-    const name = s.name || s.dirName || s.id;
+    const name = sessionTitle(s).title || s.id;
     if (s.pending && s.pending.key !== p.pending?.key) out.push({ kind: 'asks', id: s.id, name, text: questionOf(s.pending) });
     else if (p.state === 'busy' && s.state === 'idle' && !s.pending) out.push({ kind: 'done', id: s.id, name, text: null });
   }

@@ -22,6 +22,9 @@ import { GROUP_TERMINAL_COLOR, terminalLook, openOrder } from './lib/terminal-lo
 import { mention, memberAddress } from './lib/automation.js';
 import { promptBox, boxIsEmpty, ghostSuggestion } from './lib/actions.js';
 import { codexPromptEmpty } from './lib/relay-host.js';
+// o nome das abas no Organizar é o da tela (o apelido, o título sem o "(Branch)", a pasta no lugar do título que é
+// a resposta de um cartão), o mesmo do painel e do notch; o Electron põe o nome cru (o dono, 09/12: confunde)
+import { sessionTitle } from './view/notch-calc.js';
 
 /** O rótulo que o serviço põe nos terminais dos membros (`tm label`). */
 export const GROUP_LABEL = 'terminus.group';
@@ -280,13 +283,13 @@ export function planOrganize({ groups = [], groupId = null, sessions = [], termi
   const order = [];
   for (const g of list) {
     const members = openOrder(
-      (g.members ?? []).map((m) => ({ ...m, name: byId.get(m.sessionId)?.name ?? m.title ?? '' })),
+      (g.members ?? []).map((m) => ({ ...m, name: (byId.has(m.sessionId) ? sessionTitle(byId.get(m.sessionId)).title : '') || m.title || '' })),
       g.leader,
     );
     const items = [];
     for (const m of members) {
       const s = byId.get(m.sessionId);
-      const base = { group: g.id, sessionId: m.sessionId, name: m.name || (s?.name ?? ''), leader: g.leader === m.sessionId };
+      const base = { group: g.id, sessionId: m.sessionId, name: m.name || (s ? sessionTitle(s).title : ''), leader: g.leader === m.sessionId };
       if (!s) {
         items.push({ ...base, action: 'skip', why: 'closed' });
         continue;
@@ -302,7 +305,7 @@ export function planOrganize({ groups = [], groupId = null, sessions = [], termi
         items.push({ ...base, action: 'skip', why: 'notab' });
         continue;
       }
-      const to = terminalLook({ name: s.name, agent: s.agent ?? null, group: g, sessionId: s.id }).name;
+      const to = terminalLook({ name: sessionTitle(s).title, agent: s.agent ?? null, group: g, sessionId: s.id }).name;
       const why = blocked[s.id] ?? null;
       const one = (panesIn.get(tab) ?? 1) <= 1;
       const item = { ...base, tab, space: spaceOfTab.get(tab)?.id ?? null, from: info.name, to };

@@ -1,0 +1,135 @@
+[
+  {
+    "name": "terminus_peers",
+    "description": "Lista as outras sessões dos seus grupos no Terminus — de qualquer agente (Claude Code, Codex, Antigravity, OpenCode) —, com o @nome para mandar mensagem, o agente, o estado (livre, trabalhando, esperando o usuário) e a pasta. Use antes de mandar uma mensagem.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "terminus_send",
+    "description": "Manda uma mensagem a outra sessão de um grupo seu no Terminus, de qualquer agente. Ela chega lá como mensagem de outra sessão (não do usuário) assim que a sessão puder receber. Use para avisar de algo que afeta o trabalho dela, pedir uma parte do trabalho ou entregar um resultado. Junte tudo numa mensagem só e não mande só para cumprimentar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "O @nome da sessão (de terminus_peers)."
+        },
+        "message": {
+          "type": "string",
+          "description": "O texto da mensagem (até 6000 caracteres; para mais, grave num arquivo e mande o caminho)."
+        }
+      },
+      "required": [
+        "to",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "terminus_inbox",
+    "description": "As mensagens que outras sessões mandaram para você pelo Terminus e que você ainda não leu. As longas chegam só por aqui.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "terminus_persona",
+    "description": "Só para o LÍDER do grupo: dá a um membro a persona que combina com a parte dele (o foco: frontend, backend, seguranca, testes, revisor, docs, devops, dados ou uma do dono), ou tira a dele. A persona chega ao terminal do membro na hora. A do líder é sempre a de líder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "O @nome do membro (de terminus_peers)."
+        },
+        "persona": {
+          "type": "string",
+          "description": "O id da persona, ou \"nenhuma\" para tirar."
+        }
+      },
+      "required": [
+        "to",
+        "persona"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "terminus_open",
+    "description": "Só para o LÍDER do grupo, e com cautela: pede ao usuário um terminal novo com uma persona para ajudar — só quando a parte for grande, de outra especialidade ou puder correr ao mesmo tempo; antes, use quem já está no grupo. Vira um cartão no Terminus e só abre com o clique do usuário; quando abrir, o terminal entra no grupo e recebe a tarefa em seu nome. Uso rápido (uma revisão, uma varredura, um texto): peça temporário e feche com terminus_close quando ele entregar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agente": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "agy"
+          ],
+          "description": "O agente: claude (Claude Code), codex ou agy (Antigravity)."
+        },
+        "persona": {
+          "type": "string",
+          "description": "O id da persona do terminal novo."
+        },
+        "tarefa": {
+          "type": "string",
+          "description": "O que ele vai fazer: o objetivo, o escopo, os arquivos e quando está pronto. Vai a ele como a sua primeira mensagem."
+        },
+        "motivo": {
+          "type": "string",
+          "description": "Por que o grupo precisa de mais um terminal, em uma frase (o usuário lê para decidir)."
+        },
+        "temporario": {
+          "type": "boolean",
+          "description": "true: um ajudante de uso rápido, que você fecha ao terminar. As personas de uso rápido já nascem temporárias."
+        },
+        "modelo": {
+          "type": "string",
+          "description": "Opcional: o modelo (sonnet, opus, haiku; gpt-6.1-sol, gpt-6-luna; flash, argon), pela skill terminus-orquestracao."
+        },
+        "esforco": {
+          "type": "string",
+          "description": "Opcional: o esforço (low, medium, high…)."
+        }
+      },
+      "required": [
+        "agente",
+        "persona",
+        "tarefa",
+        "motivo"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "terminus_close",
+    "description": "Só para o LÍDER do grupo: fecha um ajudante TEMPORÁRIO que terminou a tarefa, salvando o contexto — o Terminus grava a nota com o seu resumo, as últimas mensagens dele e o jeito de reabrir a conversa, tira ele do grupo e fecha o terminal. Só fecha o que está parado (não no meio de um trabalho). Os membros fixos não fecham por aqui.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "O @nome do ajudante temporário."
+        },
+        "resumo": {
+          "type": "string",
+          "description": "O que ele fez, onde está o resultado (arquivos, commits) e o que falta — o contexto que fica salvo."
+        }
+      },
+      "required": [
+        "to",
+        "resumo"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

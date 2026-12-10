@@ -4,16 +4,16 @@
 //                                   ouvinte do canal de teste e o --mcp-config das sondas 1 e 3
 //   <prova>/log/, <prova>/dados/, <prova>/trabalho/ (a pasta de trabalho dos agentes, fora de repositório git)
 //   <prova>/home/settings.json e shared.json, se faltarem
-// Uso: node monta-prova.mjs [pasta da prova]   (padrão: PROVA ou C:/Users/ana/terminus-herdr/prova-x0)
-// O servidor do Electron é só LIDO (ELECTRON_RELAY_SERVER, padrão C:/Users/ana/znotch/src/relay/mcp-server.cjs).
+// Uso: node monta-prova.mjs [pasta da prova]   (padrão: PROVA ou ~/terminus-herdr/prova-x0)
+// O servidor do Electron é só LIDO (ELECTRON_RELAY_SERVER, padrão ~/znotch/src/relay/mcp-server.cjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const PROVA = (process.argv[2] || process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-x0').replace(/\\/g, '/');
-const RELAY = process.env.ELECTRON_RELAY_SERVER || 'C:/Users/ana/znotch/src/relay/mcp-server.cjs';
-const CORE = process.env.TERMINUS_CORE_EXE || 'C:/Users/ana/terminus-herdr/prova3/core/terminus-core.exe';
+const PROVA = (process.argv[2] || process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0').replace(/\\/g, '/');
+const RELAY = process.env.ELECTRON_RELAY_SERVER || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/znotch/src/relay/mcp-server.cjs';
+const CORE = process.env.TERMINUS_CORE_EXE || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova3/core/terminus-core.exe';
 const put = (rel, text) => { const f = path.join(PROVA, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 const putIfMissing = (rel, text) => { if (!fs.existsSync(path.join(PROVA, rel))) put(rel, text); };
 

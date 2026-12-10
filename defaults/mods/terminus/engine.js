@@ -12,8 +12,13 @@
 //   term?: { terminalOf(session), screen(address) } — a aba de cada sessão no Terminus (term.js)
 //   typed?: { keys(sessionId) } — o que o Terminus digitou em cada sessão (executor.js): vira interrupção,
 //     não a sua resposta (o withoutNotchTyped do Electron). Sem ele, só vale a marca NOTCH_MARK.
+//
+// S4: as sessões do Codex, do OpenCode e do Antigravity chegam prontas pela parte `agents` (`setExtra`), como o
+// `extraSessions` do Electron; o retrato ganha `agentAccounts` (os limites deles) e `codexStatus`.
 
-import { buildSnapshot, stampFeeds } from './lib/snapshot.js';
+import { buildSnapshot, stampFeeds, windowsFromStatusline } from './lib/snapshot.js';
+import { BUCKET_MS } from './lib/share.js';
+import { WINDOW_MS } from './lib/pace.js';
 import { registryFrom, pidReused } from './lib/local.js';
 import { describeStatus } from './lib/anthropic.js';
 import { detectPending, entriesFromTail, markTyped } from './lib/pending.js';
@@ -61,6 +66,165 @@ const normPath = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').
 /** A pendência que some sem a sessão trabalhar fica até 2 s (o Electron: "a pendência piscou"). */
 const MISSING_HOLD_MS = 2000;
 
+// ── A trava do tique ─────────────────────────────────────────────────────────────────────────────
+// lib/share.js (trazido do Electron, sem mudar) reparte cada limite pelas sessões varrendo o livro-razão
+// INTEIRO — umas 300 sessões e 1.700 fatias de 5 min nos 8 dias que o Electron guarda — uma vez por
+// janela e de novo a cada subida do limite no histórico (externalUse → localCostBetween). No V8 do
+// Electron são ~18 ms; no QuickJS do app passava dos 500 ms que o app dá a uma tarefa: o tique era
+// interrompido em share.js e o retrato ficava parado 30 s (até o serviço desistir dele). Sem mexer em
+// lib/, o motor (1) lê do ledger.json só a parte `buckets` (ledgerBuckets); (2) entrega ao buildSnapshot
+// o livro-razão enxuto (compactLedger), refeito só quando ele, as sessões abertas ou os cortes mudam; e
+// (3) guarda a fatia de cada sessão, recalculada só quando o que ela usa muda (o tique, abaixo).
+
+/** As sessões que não estão abertas, somadas numa só: a fatia delas nunca aparece, só entra no total. */
+export const LEDGER_REST_ID = '\u0000outras';
+const LEDGER_KEY = '"buckets":';
+
+/**
+ * Do ledger.json, só os `buckets`. O Electron grava `{ v, files, buckets }` (ledger.mjs, toJSON), e os
+ * `files` (até onde cada transcript foi lido) são ~90% do arquivo: o fim dele, depois do último
+ * `"buckets":`, é o objeto todo. Essa sequência não aparece dentro de um texto JSON (lá a aspa vem com
+ * `\`), e um `buckets` que não seja a última chave de cima deixa chaves sobrando: o JSON.parse falha, e
+ * aí vale o arquivo inteiro, como antes.
+ * @param {string | null} text
+ */
+export function ledgerBuckets(text) {
+  if (typeof text !== 'string') return null;
+  const i = text.lastIndexOf(LEDGER_KEY);
+  const j = text.lastIndexOf('}');
+  if (i > 0 && j > i) {
+    try {
+      const b = JSON.parse(text.slice(i + LEDGER_KEY.length, j));
+      if (b && typeof b === 'object' && !Array.isArray(b)) return b;
+    } catch {
+      // a forma não é a de sempre: o arquivo inteiro
+    }
+  }
+  const b = parse(text)?.buckets;
+  return b && typeof b === 'object' ? b : null;
+}
+
+const finite = (x) => typeof x === 'number' && Number.isFinite(x);
+const asc = (a, b) => a - b;
+
+/**
+ * Os instantes com que lib/share.js compara a hora `t` de cada fatia: `t < x` (o reset de cada janela; o
+ * fim de cada intervalo entre duas leituras do histórico, o `to` do localCostBetween) e
+ * `t + BUCKET_MS > x` (o começo de cada janela, reset − duração; o começo de cada intervalo, o `from`).
+ * Um superconjunto: toda janela que algum feed ou a consulta de uso traz (o buildSnapshot escolhe uma
+ * delas, com o reset dela), com as duas durações, e toda leitura de todo histórico. null: um instante que
+ * não é número (aí não se enxuga nada).
+ * @param {{ feeds: any[], oauth?: any, history?: Record<string, { samples?: Array<[number, number]> }> | null }} input
+ * @returns {{ before: number[], after: number[] } | null}
+ */
+export function ledgerCuts({ feeds, oauth = null, history = null }) {
+  const before = new Set();
+  const after = new Set();
+  let ok = true;
+  const window = (resetsAt) => {
+    if (resetsAt == null) return;
+    if (!finite(resetsAt)) {
+      ok = false;
+      return;
+    }
+    before.add(resetsAt);
+    after.add(resetsAt - WINDOW_MS.five_hour);
+    after.add(resetsAt - WINDOW_MS.seven_day);
+  };
+  for (const f of feeds ?? []) for (const w of windowsFromStatusline(f?.payload?.rate_limits)) window(w.resetsAt);
+  for (const w of Array.isArray(oauth?.windows) ? oauth.windows : []) window(w?.resetsAt);
+  for (const h of Object.values(history ?? {})) {
+    if (!Array.isArray(h?.samples)) continue;
+    for (const s of h.samples) {
+      if (!finite(s?.[0])) {
+        ok = false;
+        continue;
+      }
+      before.add(s[0]);
+      after.add(s[0]);
+    }
+  }
+  return ok ? { before: [...before].sort(asc), after: [...after].sort(asc) } : null;
+}
+
+/**
+ * O livro-razão enxuto, com a MESMA fatia para cada sessão de `keep` (a menos do arredondamento da soma):
+ * - as sessões fora de `keep` viram uma só (LEDGER_REST_ID): o buildSnapshot só mostra a fatia das
+ *   sessões abertas, e o total e o "alguma sessão daqui gastou?" do localCostBetween são somas de todas;
+ * - as fatias de uma sessão que nenhum corte separa (dão o mesmo resultado em toda comparação de
+ *   share.js: as contagens abaixo são as mesmas contas, `t < x` e `t + BUCKET_MS > x`) viram uma só,
+ *   na hora da primeira delas, com a soma dos custos. Custo zero ou positivo: a soma é > 0 quando alguma
+ *   parcela é, como lá.
+ * null quando não dá para garantir isso (um custo negativo ou que não é número): vale o inteiro.
+ * @param {Record<string, Record<string, number>>} buckets
+ * @param {Set<string>} keep
+ * @param {{ before: number[], after: number[] }} cuts
+ */
+export function compactLedger(buckets, keep, cuts) {
+  if (!buckets || typeof buckets !== 'object' || !cuts) return null;
+  const { before, after } = cuts;
+  const nb = before.length;
+  const na = after.length;
+  /** destino → Map(classe → [chave, hora, soma]) */
+  const classes = new Map();
+  for (const sid of Object.keys(buckets)) {
+    const b = buckets[sid];
+    if (!b || typeof b !== 'object') return null;
+    const target = keep.has(sid) ? sid : LEDGER_REST_ID;
+    let m = classes.get(target);
+    if (!m) classes.set(target, (m = new Map()));
+    for (const k of Object.keys(b)) {
+      const v = b[k];
+      if (typeof v !== 'number' || !(v >= 0) || v === Infinity) return null;
+      const t = Number(k);
+      // uma hora que não é número não passa em comparação nenhuma: lá também não conta
+      if (Number.isNaN(t)) continue;
+      // quantos `x` não têm t < x (os de antes vêm primeiro)
+      let lo = 0;
+      let hi = nb;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (t < before[mid]) hi = mid;
+        else lo = mid + 1;
+      }
+      const notBefore = lo;
+      // quantos `x` têm t + BUCKET_MS > x
+      lo = 0;
+      hi = na;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (t + BUCKET_MS > after[mid]) lo = mid + 1;
+        else hi = mid;
+      }
+      const id = notBefore * (na + 1) + lo;
+      const c = m.get(id);
+      if (!c) m.set(id, [k, t, v]);
+      else {
+        c[2] += v;
+        if (t < c[1]) {
+          c[0] = k;
+          c[1] = t;
+        }
+      }
+    }
+  }
+  const out = {};
+  for (const [target, m] of classes) {
+    const o = {};
+    for (const [k, , v] of m.values()) o[k] = v;
+    out[target] = o;
+  }
+  return out;
+}
+
+/** O que a fatia de cada sessão usa, além do livro-razão e do histórico: as janelas e quem está em cada conta. */
+function shareKey(snap) {
+  const ws = (list) => (list ?? []).map((w) => `${w.id}:${w.used}:${w.resetsAt}:${w.rolled}`).join(',');
+  const others = (snap.limits?.others ?? []).map((o) => `${o.sessionIds.join('+')}=${ws(o.windows)}`).join(';');
+  const ids = (snap.sessions ?? []).filter((s) => !s.agent).map((s) => s.id).join('+');
+  return `${ws(snap.limits?.windows)}|${others}|${ids}`;
+}
+
 export function createStore(io) {
   /** nome do arquivo de feed → { size, mtime, feed } */
   const feedFiles = new Map();
@@ -93,6 +257,20 @@ export function createStore(io) {
   let defaultMode = { at: -Infinity, value: null };
   let status = { askedAt: -Infinity, checkedAt: 0, value: null };
   let previousFocusId = null;
+  /**
+   * S4: as sessões do Codex, do OpenCode e do Antigravity e os limites das contas deles, prontos (a parte `agents`,
+   * units/agents-core.js, liga com `setExtra`): `(now) → { sessions, accounts, codexStatus }`, síncrono, do que ela
+   * já leu. Sem ela, só o Claude Code, como antes.
+   */
+  let extra = null;
+  const extraNow = (now) => {
+    if (!extra) return null;
+    try {
+      return extra(now);
+    } catch {
+      return null;
+    }
+  };
 
   async function readFeeds() {
     const list = (await io.listFiles(io.paths.feeds)) ?? [];
@@ -218,10 +396,52 @@ export function createStore(io) {
     if (!info) return (ledger.value = null);
     ledgerWrittenAt = info.mtime;
     if (info.mtime !== ledger.mtime) {
-      const buckets = parse(await io.readText(io.paths.ledger))?.buckets;
-      if (buckets && typeof buckets === 'object') ledger = { at: now, mtime: info.mtime, value: { buckets, ready: true } };
+      const buckets = ledgerBuckets(await io.readText(io.paths.ledger));
+      if (buckets) ledger = { at: now, mtime: info.mtime, value: { buckets, ready: true } };
     }
     return ledger.value;
+  }
+
+  /** O livro-razão enxuto da última vez, e para o quê (o livro-razão, as sessões abertas, os cortes). */
+  let compact = { source: null, keep: '', cuts: null, value: null };
+  /** As fatias da última conta: sessão → { five_hour, seven_day }, e o que as decidiu. */
+  let shares = { book: null, history: null, key: '', bySession: null };
+
+  const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  /** O livro-razão enxuto para este tique (refeito só quando algo que o muda mudou); sem enxugar, o inteiro. */
+  function compactFor(book, sessions, input) {
+    if (!book?.ready) return book;
+    const ids = [...new Set(sessions.filter((r) => r.alive && r.sessionId).map((r) => r.sessionId))].sort();
+    const keep = ids.join('\n');
+    const cuts = ledgerCuts(input);
+    if (!cuts) return book;
+    const same = compact.source === book && compact.keep === keep && compact.cuts && sameList(compact.cuts.before, cuts.before) && sameList(compact.cuts.after, cuts.after);
+    if (!same) {
+      const buckets = compactLedger(book.buckets, new Set(ids), cuts);
+      compact = { source: book, keep, cuts, value: buckets ? { buckets, ready: true } : book };
+    }
+    return compact.value;
+  }
+
+  /**
+   * O retrato, com a fatia de cada sessão pelo buildSnapshot (lib/, sem mudar) sobre o livro-razão enxuto,
+   * e só quando o que ela usa mudou: senão, o retrato sem o livro-razão (barato) e as fatias de antes.
+   */
+  function snapshotWithShares(input, sessions) {
+    const book = compactFor(input.ledger, sessions, input);
+    if (!book?.ready) return buildSnapshot({ ...input, ledger: book ?? null });
+    const bare = buildSnapshot({ ...input, ledger: null });
+    const key = shareKey(bare);
+    if (shares.book === book && shares.history === input.history && shares.key === key && shares.bySession) {
+      for (const s of bare.sessions) if (!s.agent) s.share = shares.bySession.has(s.id) ? { ...shares.bySession.get(s.id) } : null;
+      return bare;
+    }
+    const snap = buildSnapshot({ ...input, ledger: book });
+    const bySession = new Map();
+    for (const s of snap.sessions) if (!s.agent && s.share) bySession.set(s.id, { ...s.share });
+    shares = { book, history: input.history, key, bySession };
+    return snap;
   }
 
   /** A conta logada (~/.claude.json): o id como o Electron calcula, e o nome (nunca o e-mail). */
@@ -313,7 +533,8 @@ export function createStore(io) {
     refreshStatus(now);
     const modes = Object.fromEntries(modeBy);
     if (fallbackMode) for (const r of sessions) if (r.alive && r.sessionId && !modes[r.sessionId]) modes[r.sessionId] = fallbackMode;
-    const snap = buildSnapshot({
+    const others = extraNow(now);
+    const snap = snapshotWithShares({
       now,
       feeds,
       registry: sessions,
@@ -329,8 +550,11 @@ export function createStore(io) {
       where,
       modes,
       history: state?.limitHistory?.[acct.id ?? '-'] ?? null,
-      extraSessions: [],
-    });
+      extraSessions: others?.sessions ?? [],
+    }, sessions);
+    // S4: os limites das contas dos outros agentes (o Codex e o Antigravity; o OpenCode não diz os dele) e o status do Codex
+    snap.agentAccounts = others?.accounts ?? [];
+    snap.codexStatus = others?.codexStatus ?? null;
     // com o Terminus em Electron aberto, ele avisa das sessões de fora (notices.js fica quieto)
     snap.electronAlive = ledgerWrittenAt != null && now - ledgerWrittenAt < ELECTRON_ALIVE_MS;
     const nicknames = state?.nicknames ?? {};
@@ -357,5 +581,9 @@ export function createStore(io) {
     session: (id) => sessionInfo.get(id) ?? null,
     /** Marca a pergunta respondida (typing: digitando ainda); null tira a marca. */
     answered: (id, mark) => (mark ? answeredBy.set(id, mark) : answeredBy.delete(id)),
+    /** S4: liga (ou desliga, com null) as sessões dos outros agentes (ver `extra` acima). */
+    setExtra: (fn) => {
+      extra = typeof fn === 'function' ? fn : null;
+    },
   };
 }

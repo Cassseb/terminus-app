@@ -8,6 +8,7 @@
 // Cada cópia continua com o que usava antes: `start(cx, onSnapshot, onNotice)`.
 
 import { checking, props, home, appHome, readTextFile, notify, playSound, openOverlay, shared } from 'herdr';
+import { notchAction } from 'terminus';
 import { createService, service, evaluationOf, surfaceOf, BEAT_MS } from './service.js';
 import { createStore } from './engine.js';
 import { createIo } from './io.js';
@@ -72,6 +73,13 @@ function appDeps() {
     units: UNITS,
     setup: (svc) => {
       svc.handle('answer', answerOp(svc));
+      // "terminus.notch" mostra e oculta o notch; notch-on, notch-off, notch-layout-side… vão à janela
+      // (src/terminus_notch.rs); abrir, fechar, manter aberto e a pergunta da frente são da página (view/notch.js)
+      svc.onCommand('notch', (rest) => {
+        const a = rest || 'toggle';
+        if (/^(open|close|keep|front)$/.test(a)) return void svc.emit('notch.do', a);
+        if (!notchAction(a)) log(`notch: não entendi "${rest}"`);
+      });
       // "terminus.answer-N" (um atalho do keys.json, ou `terminus do`): a opção N da 1ª pergunta aberta
       svc.onCommand('answer', (n) => {
         if (!/^[1-9]$/.test(n)) return;
@@ -148,7 +156,11 @@ function answerOp(svc) {
   }
 
   // a fila única: a resposta espera a digitação do executor (e a dele espera esta), nunca se intercalam
-  return ({ sessionId, answer } = {}, ctx) => svc.lane(({ cx }) => answerNow(sessionId, answer, ctx?.from ?? null, cx));
+  return ({ sessionId, answer } = {}, ctx) => {
+    // Codex, OpenCode e Antigravity respondem pela parte deles (S4), que já usa a fila; chamar dentro dela travaria
+    if (svc.snap?.sessions?.find((x) => x.id === sessionId)?.agent && svc.agents?.answer) return svc.agents.answer(sessionId, answer);
+    return svc.lane(({ cx }) => answerNow(sessionId, answer, ctx?.from ?? null, cx));
+  };
 }
 
 /** "Terminou" e "espera você" das sessões fora do Terminus (notices.js), pelo aviso e o som do app. */

@@ -3,7 +3,7 @@
 import net from 'node:net';
 import fs from 'node:fs';
 const ADDR = process.env.SONDA_RELAY || '\\\\.\\pipe\\terminus-relay-x0sonda1';
-const LOG = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-x0') + '/log/ouvinte.log';
+const LOG = (process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0') + '/log/ouvinte.log';
 net.createServer((c) => {
   let buf = '';
   c.on('data', (d) => {

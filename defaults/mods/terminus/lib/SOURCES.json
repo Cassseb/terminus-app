@@ -1,8 +1,8 @@
 {
   "_": "Terminus: de onde veio cada módulo de lib/ e cada teste de terminus-tests/electron/ (L1). Receita lida por terminus-tests/electron-sync.mjs (recopia) e travada por terminus-tests/lib-sources.test.mjs. Os sha256 são do texto com \\n.",
   "electron": {
-    "root": "C:\\Users\\ana\\znotch",
-    "commit": "c2601d8",
+    "root": "~/znotch",
+    "commit": "915b00b",
     "version": "0.2.56"
   },
   "libs": {
@@ -11,56 +11,56 @@
       "kind": "file",
       "patches": [],
       "originalSha256": "8f02a7d42dd03ac95b10b5bc4efe0383ce0fb85555c64b6492c5f98b3b66e26f",
-      "copySha256": "cf71aa45bf341eb797863c2503c249e887591d2e8e1be86ce274685e87b874e1"
+      "copySha256": "ec250bb7cf1b7423e5ee812115b2fabf4adcb8598170bf51313d0976210319c9"
     },
     "links.js": {
       "from": "src/shared/links.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "2933d347209b74ab00c1687258844e9dbc4ac7ea0cc3392b7ad5bf973200a39b",
-      "copySha256": "89f13badbdd989fee8d8c5552d3810defe54fb7088d07b77e3132d8a2886bc9c"
+      "copySha256": "603757d78e36e695e8e5ab4c9fd58dffd0e1cefae8e34d7674e30b3c1c0dcbaf"
     },
     "leader.js": {
       "from": "src/shared/leader.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "39dd24a9f1717af273102848bac72cf0a0788e76299a78e25aad6dfba3d35d47",
-      "copySha256": "363b1bd8268af1d548420f3bd5adbee029e6d64a5b1cf85c1a3f3ea09135af48"
+      "copySha256": "f8b9b734cc5d076f2a0fc0a1afcf405e35ec7f5c2c50cf4af1c694f3cc51f4dd"
     },
     "roles.js": {
       "from": "src/shared/roles.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "7906b8fabaff071ffd7dd6e2b0d20b1f86f506caf4bdef69a06ac9d706bd95c2",
-      "copySha256": "0cfbc267a373232479b40b9a9afee9d4450e4c63cfc151d735a6db9db747cd97"
+      "copySha256": "96f614870d418afe54ad3ed64d99adef4a624689041df0f2d4f992ef3a35115a"
     },
     "personas.js": {
       "from": "src/shared/personas.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "53b67b94dbb7bcea52f169ed5ba4edb45c717f949516f7506f5902aeed2d88c5",
-      "copySha256": "b1491d73cb33a98bad860fca154298f49aa030f01c5839debb41d57143c2ce8b"
+      "copySha256": "7246e2973d6e96485b3dd12ae9786baba8dd23cf1e42a43d86d8b48f2e81c929"
     },
     "automation.js": {
       "from": "src/shared/automation.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "b68a2b6e5072bf73b146da0207226b7e8f5162a74c9b1443041619681db1e129",
-      "copySha256": "11b560c955a2bbcfd87d88866fcdb017390c7864b25454310bca2a24a4bf94c1"
+      "copySha256": "0233e42dc02aacfc8d61d0f2dc6ea57240966f3999c6118fda6540f08ae55ed9"
     },
     "terminal-look.js": {
       "from": "src/shared/terminal-look.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "25ac5e3bf318bfb50d14f85f14adf569b4a346b28bab6b6280815a5d39f6845a",
-      "copySha256": "5808529cca8223ec7e08ad771ab7329063020c2989768b141af7f1658903411c"
+      "copySha256": "6e089116934540d1221ca94cf4c18a2d4a0b7f3ce97f9bef04f754d80a8a9608"
     },
     "assistant.js": {
       "from": "src/shared/assistant.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "0a99f30bf250dbfb8dfe3d389630337faf108eff97277f94a0d1f3bbaab5cb83",
-      "copySha256": "d1db8d37bcd4278f05a00bb5ebb945045dce4361ff3b120f14d99a6a3f6b0d8d"
+      "copySha256": "a9a29d05f14af0688fec11ef82a0a008510fe18c3caa873e51a15f3c6b67deb1"
     },
     "assistant-acts.js": {
       "from": "src/shared/assistant-acts.mjs",
@@ -70,7 +70,7 @@
       ],
       "patches": [],
       "originalSha256": "6df9234906ff09da3fd19e6a90f1dcd0e3f81b17a7e15d7ad037be39fccc0fff",
-      "copySha256": "8f2f4d0b92d577e6a728627f12183fd25df261d1b0aee0c0befd02c0c58659e8"
+      "copySha256": "355cf2ca169387c55b57c46ead33687c303590007f34a8b6a81e3e57f7dae92b"
     },
     "automation-engine.js": {
       "from": "src/main/automation-engine.mjs",
@@ -80,7 +80,7 @@
       ],
       "patches": [],
       "originalSha256": "e1cdd625ab2da063b986c7db1befb626c929f6084e8360f9034d9bff00ea7eac",
-      "copySha256": "6c4cfb4978bcf8b140fc9703007e7c19b79fe559ab3ba10aa9aa20e4ad710892"
+      "copySha256": "11ff2f4fdc50f96c250a5039da13b3bbdc7efddb528270d319b76e605c65d212"
     },
     "automation-store.js": {
       "from": "src/main/automation-store.mjs",
@@ -100,7 +100,7 @@
       ],
       "patches": [],
       "originalSha256": "70b622e7b76d3be1a9bc91d890882a6277b102afadcb05f5bccf9a9a64a681df",
-      "copySha256": "c169893191fc1b348f4ad34756d4f7b9958ba587c60a52299b783d19b8598c0c"
+      "copySha256": "8887dc91b25a2f5578bc336bbab28af92eb7220d16cf168428cddef539dfb342"
     },
     "relay-host.js": {
       "from": "src/main/relay-host.mjs",
@@ -112,7 +112,7 @@
       ],
       "node": "fs, net, os, path e process: o canal, o arquivo e o endereço",
       "originalSha256": "fea59084a9b6aa43a0b0ec6ba6a9134019a1798b49d5d410d90972f7bb5027d3",
-      "copySha256": "891c3e1212dc82fcce0b7bddb715519cec9294ecf0f8b675857d9b5501eb884b",
+      "copySha256": "5ef9320d1ca0b9cc06e9fe18c8aaa9cb1291221d8155f6420a714f28b5bf94ba",
       "functionSha256": {
         "codexPromptEmpty": "17242ae42165ed7693b0b785ff1c05af6da680f3675d7a4f14f5f9671be1bf2a",
         "resolveSender": "2eb37a52d50fdc2d4c45d11462edc6bbbbbbc96f92c1af9788aa78c5160254e2",
@@ -124,21 +124,142 @@
       "kind": "file",
       "patches": [],
       "originalSha256": "bef609f20946578ad35f166b092f5d2be0029030a91b7aabb83c3ebdfc080dd9",
-      "copySha256": "696e2cca758991110f95f6c22b7b047a6877630b672f3d01c97baebf8858458a"
+      "copySha256": "b59f1a6af919aa072048ece08db6babac502703e6ca539c4c278ebdc413a01df"
+    },
+    "agents/codex.js": {
+      "from": "src/main/agents/codex.mjs",
+      "kind": "functions",
+      "node": "fs e path: as pastas, as travas pelo lsof e a leitura dos rollouts",
+      "consts": [
+        "LOCK_DIR",
+        "ID_RE",
+        "num",
+        "QUESTION_TOOLS"
+      ],
+      "functions": [
+        "parseWinLocks",
+        "parseRollout",
+        "codexWindows",
+        "patchLines",
+        "patchFailed",
+        "addPatchLines",
+        "parseJsonl",
+        "parseSessionIndex"
+      ],
+      "originalSha256": "c5d13bf13a4e066dc231a17bd1b4f21ad5859326c11d809a2c420bbf643d5d65",
+      "copySha256": "1611fd90721478f66b93a8c53e33350e59a300c6f4e3716b9307fe894687ee50",
+      "functionSha256": {
+        "parseWinLocks": "a90aa603b8bbb860000118b71cd330bd47d2c04b5dfb17efc2ebbe56726c9983",
+        "parseRollout": "1a92d5f6316717e9ebbd6a9e868580b297f6b6d1aa65ddc63f6051fcd9e0cb7b",
+        "codexWindows": "1fb860176aeb041325f8cf35400076f8add356a713f36066d57c6bf2c0ff38d6",
+        "patchLines": "d8fffe6f1c8f67fa3387b0dd8e7fed3c75527d4d32869823789b4c945ea3db8d",
+        "patchFailed": "dad6cb1ab734d0344757eb133c4670b116f9868eb68a84b61838b40045242b31",
+        "addPatchLines": "55473ea16cad88f3954b77bba5f976c45fffbd18615e2a2ba70a5f523f98b11e",
+        "parseJsonl": "a52de7ebb942218478eb1bef70cd0166201bcb5c1fc4dfe9216ec12c64f09daa",
+        "parseSessionIndex": "97b275ffe32ebd7bb808d783552ab574a592e13c40b98f156fad89a74f96b9cd"
+      },
+      "constSha256": {
+        "LOCK_DIR": "750090b0b6f315a1d136f8b185ca49df8b5052fe62b0098ac2dca784cbd81788",
+        "ID_RE": "cace77c4fef2562b563635ee34b95199881f7fcdbdbaa54cd7f70aea470c63d0",
+        "num": "a669576287eeff77bd117bff5d9fbb548f7ec6bcf46896ae1c9de537c91f5564",
+        "QUESTION_TOOLS": "0bd3d189500967d6d51e54270b7646fb216c3db0fa41a61aecde545073ae6118"
+      }
+    },
+    "agents/agy.js": {
+      "from": "src/main/agents/agy.mjs",
+      "kind": "functions",
+      "node": "fs, os e path: os retratos, a conversa e o settings.json do agy",
+      "consts": [
+        "AGY_FEED_TTL_MS",
+        "RULE",
+        "OPTION",
+        "hash"
+      ],
+      "functions": [
+        "agyLastTurn",
+        "agyState",
+        "agyWindows",
+        "agyPromptEmpty",
+        "agyPermissionFromScreen",
+        "agyPermissionSteps",
+        "formatAgyModelTarget"
+      ],
+      "originalSha256": "a9a13ce8ce5445e3f3c011b52fce02ca2ef117368ee2cbd4221911a7346b86f0",
+      "copySha256": "0a950387497646c41aef489bd1767db823cab4546c47ca3e78709989c558b445",
+      "functionSha256": {
+        "agyLastTurn": "6f5e19e4dd172b33d01b48768e08ae6317d3f7f7e2cf724c1c4a59fedaf09e55",
+        "agyState": "6232055ba4bfc784f8dd1079c184b0cacfffdfa1ac7bf86c5ad91cc5288b5ac3",
+        "agyWindows": "0e8f7a0186f57235fb1a004300211c73ac6722b7c90ffc7ce9f5bda83879b6fc",
+        "agyPromptEmpty": "71316862ce2d6827164b7b9bd59c5c74a47d34d4826135f0a739674a9fa3f027",
+        "agyPermissionFromScreen": "be962dd78a73296dbc59aeb3d4b71c58a86f5bc3d58e1e7780551ebed6986141",
+        "agyPermissionSteps": "9e7e37c883349bfba9f2a8948e8b5e6228fe951813a599dc43e40ce01becc7a4",
+        "formatAgyModelTarget": "2d109bd38aa613d489bd6a4747797db292b9f096a825d25d17f76911ade09159"
+      },
+      "constSha256": {
+        "AGY_FEED_TTL_MS": "6fea4a2ef13eae4d1fe707b717a6fd84ced1cd2b38de572d1569c8cf6ed36a28",
+        "RULE": "ee2eac76a87d8cdaca20f344b8eb906899b02e24af9d8c94d2959db81b89da14",
+        "OPTION": "453d299f5e42fe3f7ba4d6dfa48550c53a6d904fc4582edefe972275ae47615e",
+        "hash": "1d8706423ecbbb10e339400be2fb4d23608f495d5970e2708b39c1e9d781f297"
+      }
+    },
+    "agents/opencode.js": {
+      "from": "src/main/agents/opencode.mjs",
+      "kind": "functions",
+      "node": "crypto, fs e path: o plugin, os arquivos dele e a caixa de pedidos",
+      "consts": [
+        "IDLE_HIDE_MS"
+      ],
+      "functions": [
+        "pickOpencode"
+      ],
+      "originalSha256": "364d727660621e191aa20e748ed7a1522e66d22e7c1643b40830392a2ab2de85",
+      "copySha256": "2c727531a6404e7c7e06fdc85558129b7099e6695f66ddf83251f4f9fefa4146",
+      "functionSha256": {
+        "pickOpencode": "85e98c024e952081aaf6b9327c4f352944beda0cb048d0fad9c57b7ecbcf95a9"
+      },
+      "constSha256": {
+        "IDLE_HIDE_MS": "206b5d98c9f936e072954a55ba853bee7b18ad6f29c5776aaffb99784d19b85b"
+      }
+    },
+    "agents/sessions.js": {
+      "from": "src/main/agents/sessions.mjs",
+      "kind": "file",
+      "patches": [
+        {
+          "find": "from '../pending.mjs'",
+          "replace": "from '../pending.js'"
+        }
+      ],
+      "originalSha256": "c573a71407c9fd1f84e9489d9a295a63fb858b04924999284e07e90805064b71",
+      "copySha256": "eba3cacb2d1f1ae4f016849a84f310ec7ec52cdb3b397e558a77b01a2eb2947a"
+    },
+    "git.js": {
+      "from": "src/shared/git.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "0be32b41b59905190ebbb5206460bf005a1e1f007832a373f88e21161aba9353",
+      "copySha256": "01bb9a8ff9b3316d732e8d0dee29de2787460be075c537c18a878122cd65eb11"
+    },
+    "updates.js": {
+      "from": "src/shared/updates.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "e5843fe402e7b5952ac34514202e8c30c301fa5e744ec67f88438558da70fa78",
+      "copySha256": "39594c48ffd7299a978e9caef81c1d3c5f54f7427016fbc3dd0df02c83dbda3c"
     },
     "machine.js": {
       "from": "src/shared/machine.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "3d35811824412588f7714e61d46ef5bc11396fdc267f458018909698fdabe3ac",
-      "copySha256": "49c8ed773709d75751eb4f78c0993437b5fd20dcc2d3a9e203f6f9a113c50bbd"
+      "copySha256": "5bd84e3903aae8492ae68917cf854b68896e10dd2bb10378b3e4128bff972342"
     },
     "resources.js": {
       "from": "src/shared/resources.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "0fc37f14881b08aaca4942c0356e0bf79e1b06054769bb4ef7a34af8c6f7c2e6",
-      "copySha256": "f32f35d758234ee1eb0aa73b08c3ff6c56b76135c5e111a596c36dcd7caafe57"
+      "copySha256": "66659c31e68c0c0b48bb526de07c24724c98c81e8af9737bb3721ff8cc209d68"
     }
   },
   "tests": {
@@ -147,42 +268,42 @@
       "kind": "file",
       "patches": [],
       "originalSha256": "e9b6e389c92d9b5ca30347c7b15476ce7c2d7c05995d74d3cd45cae3b01099a2",
-      "copySha256": "2f2df75fea4f7c2fa580068ce2123e3fb8f93015435ea54ae01403cdb467deae"
+      "copySha256": "07348f86d08721b424663deec18b286cb76f10cce5e6e67a7ed01e436aba1f0c"
     },
     "links.test.mjs": {
       "from": "src/shared/links.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "275fba2d72b4dc642fb597d9864a436303ba6ac19b06bffda90c9fc7b0a5cf46",
-      "copySha256": "731de2acaf53b2bc083217c8a43178ad6d52578d75f1e1d23db89fe90e487256"
+      "copySha256": "e28fc67a2176b0011a43fb8e2e26fff398faa9987c6c5aad8a67cb2285c6dc34"
     },
     "leader.test.mjs": {
       "from": "src/shared/leader.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "dbba1524b706a66d0e5cb3692ebed82418482d6afeb423c31d5cee4a5c8de15e",
-      "copySha256": "39e69f99f835348a2194f0e7dbd327268b84818cd7adc4c4fd0aed735d8b0bb0"
+      "copySha256": "6ae990bd0af91c4e3d9f465ea3de01b9329599e5f19e83b4ec97309c3199fdd1"
     },
     "roles.test.mjs": {
       "from": "src/shared/roles.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "696f11fdd4fd2511c9fa5884f88aaf20cc849e51c24367d37f3bb99b52bdb8a8",
-      "copySha256": "69c4022ddd38df6a5068a9d877347a5e5972e4e55396d545e4587f7a3af7d7bb"
+      "copySha256": "f5721d2fae6c04de08b5d4614472c9badc08973d3f71ec16a963ec89e58eea01"
     },
     "personas.test.mjs": {
       "from": "src/shared/personas.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "5e426219f622df3fa94bea46270161c16f57126e8899a646e75c696431360c8c",
-      "copySha256": "67b71d8f21d6ab0de87f6e32953f2a6805168e4431eae2518f872b22c6cf8555"
+      "copySha256": "28a17065f574d1c19ca1575f19b277a788fb51f50549177fa82304fa8169105a"
     },
     "automation.test.mjs": {
       "from": "src/shared/automation.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "a6533df06f3e8a38ce6bf32e1ff8ce32a1f9f592f70b610ce43bb90fc92b1e0b",
-      "copySha256": "4581683638a0d0500d413fceebe66f1344dac5fb5dbbb20fbd759de92631ab3b"
+      "copySha256": "964f42e216c2e37ef1d313ae64bed6bbde019df38810189013d5d9cff9112f8f"
     },
     "automation-engine.test.mjs": {
       "from": "src/main/automation-engine.test.mjs",
@@ -197,7 +318,7 @@
         }
       ],
       "originalSha256": "4bfad6b64c9251ad44dc20f21c9d19af87627b5acd48c31be1f6a86732865e8f",
-      "copySha256": "29fa4d7371a71bda141306e793a1f28cf21dc63762fae1d9573dd4a0021d3fcd"
+      "copySha256": "e0f7a310e074fdcacc472a8043eddbf1e1e116c7ecb4c7489f5cdfb1623b223f"
     },
     "automation-store.test.mjs": {
       "from": "src/main/automation-store.test.mjs",
@@ -212,21 +333,21 @@
         }
       ],
       "originalSha256": "844fa91eea66e6aa49ce313fbb58389e4e716640c9bc55531599f6843e45a543",
-      "copySha256": "79e57846273e785309cc4351a8c36aa16528c45eda83a64696b0178935ac98ef"
+      "copySha256": "029d35b023f4a76760f0dc4db25af2186f36bc172eac8224f2fc1e7adb97c7ed"
     },
     "terminal-look.test.mjs": {
       "from": "src/shared/terminal-look.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "91b2df69aa229bbac63668c53c28022794ea7e48866ca16376c0d2c94251e588",
-      "copySha256": "f0ed467fe6f1ee95803889916a6b1e14b35cdf4fae22dea1a13d8d945dc55e25"
+      "copySha256": "4b1056b0b432989cd9365492bc3bbe08f33cc6f5d4174cc9064c61d6e9974138"
     },
     "reopen.test.mjs": {
       "from": "src/main/reopen.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "b4c5df8fd7e3556ecbd359f974d1f8781ba1e3227736466ce52b8e6ea11e08f6",
-      "copySha256": "02063a0e63219f36fcc0b9c41a1beaa094c24be4fa4ea1258051867eac3f80f3"
+      "copySha256": "b76dcb0ab0cc77a0dc31378ef73c33a1e4356c91de38eed8ff3962a89b7ceb17"
     },
     "relay-host.test.mjs": {
       "from": "src/main/relay-host.test.mjs",
@@ -245,49 +366,163 @@
         "a caixa do Codex com as linhas em branco"
       ],
       "originalSha256": "865f47cdf88da55d735e773b94cd32b9a642e1563396db20d3e249576e19c423",
-      "copySha256": "ed8c11ffe306e4dc4f605da13f82866d622c401614ff1dbf7140cdb534f0f51b"
+      "copySha256": "05dbf6d5fdde6066c94b779c725db5b4b0268c933b69e1083eafec0122b30de2"
     },
     "assistant.test.mjs": {
       "from": "src/shared/assistant.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "54cd37e30a17381b19657394e133760898252bc23ec9f0257c2f312149e7e870",
-      "copySha256": "87ed189e016fd1240f602387529f2c24a727583aff3d99f224ae27853c08f0cd"
+      "copySha256": "1d9e9303d0ad8d5ec9f613dd1d518dbd70b9fabe73bcce8e98a61aa2e5563c88"
     },
     "assistant-card.test.mjs": {
       "from": "src/shared/assistant-card.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "86f216679b4f1f9598884d07a64ced67ea2c1ae4a68f295374a1c9a250f9fd90",
-      "copySha256": "df715747fbd9e9ae72534de55949d3221c3878c13b1af948ed1dfe8c1f0aad2b"
+      "copySha256": "f286f89789de279800681bf7f47dda9a3e1a0d50d5558a02feaaa6eae7dd9488"
     },
     "assistant-acts.test.mjs": {
       "from": "src/shared/assistant-acts.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "bd6f64ddb4dfc61084ebc9d92822903d939f2c406e34dda31a952c5d6217fb79",
-      "copySha256": "66c22cbfcb2224c995410222466210dee834d0989bcd13c333ac2ccf3d0a5173"
+      "copySha256": "170f2dde429068b5a845783ef6be2457b4f0444dcfe97a0b73fb3ae5a6d3135f"
     },
     "config-io.test.mjs": {
       "from": "src/main/config-io.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "4a7acfe0e073456e80b20d48661d94c156c19534cea1d9eefbfee7a3407c799d",
-      "copySha256": "f0e545f5848293e41193383bf537c4908fc55635f7b035b8492db3731bdcea9e"
+      "copySha256": "a63999cf1d13f14ea39ab4d8189329a9bca24ec4891f42de50c95bdaac1065a5"
+    },
+    "agents.test.mjs": {
+      "from": "src/main/agents/agents.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro (os leitores de disco, o plugin e o doutor ficam no Electron; os do novo estão em terminus-tests/agents-*.test.mjs)"
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { parseWinLocks, parseRollout, codexWindows, parseJsonl, parseSessionIndex, patchLines, patchFailed, addPatchLines } from '../../defaults/mods/terminus/lib/agents/codex.js';",
+        "import { describeCodexStatus } from '../../defaults/mods/terminus/lib/anthropic.js';",
+        "import { pickOpencode } from '../../defaults/mods/terminus/lib/agents/opencode.js';",
+        "import { codexSession, opencodeSession, opencodeRequest, codexSteps, codexQuestionOpen, codexMode, codexCost } from '../../defaults/mods/terminus/lib/agents/sessions.js';"
+      ],
+      "consts": [
+        "ID",
+        "meta",
+        "started",
+        "ctx",
+        "tokens",
+        "done",
+        "ask",
+        "answered",
+        "oc",
+        "PATCH"
+      ],
+      "only": [
+        "Codex no Windows: quem segura a trava vem do ajudante (Restart Manager)",
+        "Codex: trabalhando depois do task_started; parada depois do task_complete, com a última mensagem",
+        "Codex: request_user_input sem resposta é pergunta esperando; respondida, some",
+        "Codex: os limites viram a janela de 5 h e a da semana",
+        "Codex: o JSONL cortado no meio perde só a primeira linha; o título é o último thread_name",
+        "Codex: a sessão no formato do notch, com os limites dela e a pergunta do fim do turno",
+        "Codex: a janela cujo reset passou vale 0%",
+        "Codex: as teclas das respostas (provadas no codex-cli 0.153.4)",
+        "OpenCode: a pergunta vira cartão, e a resposta vira o pedido do plugin",
+        "OpenCode: permissão com três botões; texto final com pergunta vira resposta livre",
+        "OpenCode: por processo, a sessão mais recente e as que trabalham ou esperam",
+        "Codex: as linhas de um apply_patch (as marcas *** não contam)",
+        "Codex: só conta o patch que entrou; a saída pode vir num pedaço depois",
+        "Codex: o rollout diz o modo, o sandbox, os tokens da sessão e o último evento",
+        "Codex: o modo no idioma do chip (plano, auto, só leitura, manual, permissão total)",
+        "Codex: no lugar do dólar, os tokens; a duração da abertura ao último evento; as linhas dos patches",
+        "status do Codex: só as partes do Codex em status.openai.com"
+      ],
+      "originalSha256": "f1a7bc49da5072ff9884f5379e2ae224a9631c14fa2d74925a87bf5bf1ecf130",
+      "copySha256": "4153a51be4f3089ae326b376f80a9baae90dc99a6fc735a8d83cd495e0b36515",
+      "constSha256": {
+        "ID": "cb94456e2760da41f2a969489dae785586b89ae9f58d508d6f9c1ea6dfd656b9",
+        "meta": "d8dbab379978979efa7beb853b84fcce1ce4813f682c129571c163bb5207be8b",
+        "started": "5c87d4a4102ace615e15b2bafbad8e924fbf431bc40305e874d897a4bfc993f6",
+        "ctx": "90be4356527801198b2d35ee8152036b0d0b1a1304959c70ebb08983897a7e71",
+        "tokens": "effa0f5c64d1bdc4ee56921ea14b0ab9839f9c4d7ebaf3963c39a2dd94171d90",
+        "done": "5269b63c9e132430ff975c437536c58e335187cb9e670cf5f7bf4acc11fc2cd6",
+        "ask": "954c8f4d5d2eca303662a7c27132c21957afdfd964ecda6cd36dbe4f71e2828e",
+        "answered": "69ec95c7bc211ca9e25432dc543c67e144b337b246470f56cb35e74659b67717",
+        "oc": "de558d506930015b77852f4f7474a7f8ecb7f8d46de3aadae8956d723f023cf9",
+        "PATCH": "3f71ba48e475fc694c91d23475882775400f83a87ed89ed2a9a12579b1f93451"
+      }
+    },
+    "agy.test.mjs": {
+      "from": "src/main/agents/agy.test.mjs",
+      "kind": "tests",
+      "notes": [
+        "só os testes do que é puro (a troca no settings.json e o caminho da conversa, que usam fs e path, têm os testes do novo em terminus-tests/agents-*.test.mjs)"
+      ],
+      "imports": [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { agyLastTurn, agyPermissionFromScreen, agyPermissionSteps, agyPromptEmpty, agyState, agyWindows } from '../../defaults/mods/terminus/lib/agents/agy.js';",
+        "import { agyAccounts, agySession } from '../../defaults/mods/terminus/lib/agents/sessions.js';"
+      ],
+      "consts": [
+        "NOW",
+        "REAL",
+        "RULE",
+        "BANNER",
+        "FOOT",
+        "PERM"
+      ],
+      "only": [
+        "o fim da conversa do agy: a última resposta do modelo, e se há pedido sem resposta",
+        "o estado e a cota do plano, como a linha de status do agy manda",
+        "a cota como o agy manda: por família, a de 5 h, a da semana e a exclusiva do Argon (igual ao Fable)",
+        "a sessão do agy no retrato: parada com a pergunta no formato da skill, a pasta, o modelo e o contexto",
+        "a caixa do prompt do agy: vazia, com texto (quebrado em duas linhas) ou fora da tela",
+        "o pedido de permissão do agy na tela: o comando, as quatro opções inteiras e as teclas de cada uma"
+      ],
+      "originalSha256": "3559e5e315178ef4bd51f2e931e6406747cb4bbd15cb5eca755facc9f98832df",
+      "copySha256": "fce0e2683549c8d0cbf497ced87357ff128df1252adeb11122cf9b3f4a9ff7ab",
+      "constSha256": {
+        "NOW": "884d439bf3223f261af8bd8ec0bf3c5b29bd92d9d334305f5dddf08ad1114127",
+        "REAL": "dde73cfacf6a786ed93396cd2543ea626d63b9019b66b829ebd17e5de89558f7",
+        "RULE": "8b1f13ec6dbdc49483233373f4362f24a8b49f011d10944ba0ca5c9a1899f397",
+        "BANNER": "80ab9542f131f43ee4765f79124157a213bf4491cc90d1d5a3565d61d5ec6c61",
+        "FOOT": "43c1feaa45083ab65c312788eb0729373bffc656fe3ff66a0339398a487067df",
+        "PERM": "4ee32df4e14f872d5e2eb379df8859a7b50cb4734c39f7359949c26465477865"
+      },
+      "patches": []
+    },
+    "git.test.mjs": {
+      "from": "src/shared/git.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "4dc172c42d9ba2887b04a02d3d2fdc5c69e704d0a9bc1290dc67205171f0ff08",
+      "copySha256": "49f8984fa21205d388b32fd82e03329559b0482520457b76bb3f47789a0f5032"
+    },
+    "updates.test.mjs": {
+      "from": "src/shared/updates.test.mjs",
+      "kind": "file",
+      "patches": [],
+      "originalSha256": "59706b533859d5bf395eb41d43e648b4c5c9b5de5ccd7d4af4077e798296151f",
+      "copySha256": "cf408713467f45fef85614fe4847af81111d9c2cf6033c82f75a7bc2f754d3ca"
     },
     "machine.test.mjs": {
       "from": "src/shared/machine.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "c53aa37b83415de8572cfc16f79000bf7ba22e1ff2cb814e67988debfaf5459a",
-      "copySha256": "f5bd850b00e823d32e52f271d626fa1888d6e710a93922e705fc97adcd007107"
+      "copySha256": "26269c414ae3e6a45830beadcf72770b72fcf3ca485347454efa1db57e32c821"
     },
     "resources.test.mjs": {
       "from": "src/shared/resources.test.mjs",
       "kind": "file",
       "patches": [],
       "originalSha256": "929a068291bc6abef562f42be8e5ed3fb828d876687d76fc03c3ad424768bb7a",
-      "copySha256": "e572794f4be47d51f842cd9368fbe5e72710ad780e41a25ed156adb69e7c392f"
+      "copySha256": "5932f65a63b6adc921ff89ba6140682dbc4cf14f6c7d51e972af6d5b076c8ff7"
     }
   }
 }

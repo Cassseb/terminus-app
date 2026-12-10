@@ -1,4 +1,4 @@
-// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/config-io.mjs, c2601d8), sem mudar a lógica.
+// Terminus: trazido do Terminus em Electron (Cassseb/terminus, src/main/config-io.mjs, 915b00b), sem mudar a lógica.
 // Só os imports apontam para .js.
 // A origem e o sha256 do original estão em lib/SOURCES.json; mexer aqui quebra terminus-tests/lib-sources.test.mjs.
 // Levar a configuração para outro computador (29/09: "levar a configuração

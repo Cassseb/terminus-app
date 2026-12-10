@@ -277,9 +277,14 @@ mod tests {
         assert_eq!(crate::mods::DEFAULT_MODS.len(), crate::mods::DEFAULT_MODS_PT.len());
     }
 
-    /// The main layout has the Terminus panel first in its right-hand stack, shown.
+    // `terminus_panel_shown(target_os)`: the same rule the build script applies to main.json.
+    include!("../scripts/terminus_panel.rs");
+
+    /// The main layout has the Terminus panel first in its right-hand stack: closed
+    /// on Windows and macOS (the notch is the surface; the tab bar's Terminus button
+    /// opens it), shown where there is no notch (Linux).
     #[test]
-    fn the_main_layout_shows_the_terminus_panel() {
+    fn the_main_layout_has_the_terminus_panel_closed_where_the_notch_is() {
         let layout: serde_json::Value = serde_json::from_str(MAIN_LAYOUT).unwrap();
         fn find<'a>(n: &'a serde_json::Value, id: &str) -> Option<&'a serde_json::Value> {
             if n["id"] == id {
@@ -290,7 +295,13 @@ mod tests {
         let body = find(&layout, "panel-body").unwrap();
         assert_eq!(body["children"][0]["content"]["mod"], "terminus");
         assert_eq!(body["active"], "terminus");
-        assert_eq!(find(&layout, "panel").unwrap()["hidden"], false);
+        // this build's form (std::env::consts::OS is the target the test was built for)...
+        assert_eq!(find(&layout, "panel").unwrap()["hidden"], !terminus_panel_shown(std::env::consts::OS));
+        // ...and the rule for every form: closed with the notch, shown without it
+        assert!(!terminus_panel_shown("windows"));
+        assert!(!terminus_panel_shown("macos"));
+        assert!(terminus_panel_shown("linux"));
+        assert_eq!(terminus_panel_shown(std::env::consts::OS), !cfg!(any(windows, target_os = "macos")), "the rule agrees with the notch's SUPPORTED");
         let tabs = String::from_utf8(crate::mods::DEFAULT_MODS.iter().find(|(p, _)| *p == "sheet-tabs/main.js").unwrap().1.to_vec()).unwrap();
         assert!(tabs.contains("panelButton(\"terminus\""));
     }

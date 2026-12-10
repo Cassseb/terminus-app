@@ -1,0 +1,25 @@
+{
+  "_": "Terminus (S6a): os scripts do Terminus em Electron que o terminus-agent repete, copiados byte a byte do commit (git show). O parity/run.mjs confere o sha256 de cada um antes de comparar as saídas.",
+  "electron": {
+    "root": "~/znotch",
+    "commit": "c2601d8463fea12b32a4eb5307319d42854ac518",
+    "version": "0.2.56"
+  },
+  "files": {
+    "mcp-server.cjs": {
+      "from": "src/relay/mcp-server.cjs",
+      "agent": "terminus-agent mcp",
+      "sha256": "0532f22cae7f291e1d39a6b8b13b747fe7709aa1f30e044175e1c66854e94663"
+    },
+    "terminus-role.cjs": {
+      "from": "src/main/hooks/terminus-role.cjs",
+      "agent": "terminus-agent hook role start|prompt",
+      "sha256": "57de6ba71e2164be9040772fdf349ae90897198e15551c8010b9927458ebf53a"
+    },
+    "terminus-stop.cjs": {
+      "from": "src/main/hooks/terminus-stop.cjs",
+      "agent": "terminus-agent hook stop",
+      "sha256": "33c69f053c406cd0ed07ea3bd0abff8d21f86c759ed24ae6d088698eab2bca35"
+    }
+  }
+}

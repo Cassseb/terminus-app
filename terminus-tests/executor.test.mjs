@@ -249,7 +249,7 @@ test('Codex: a ação de texto com uma pergunta aberta (reply) vai marcada', asy
   assert.match((await w.executor.run(codex(), { kind: 'model', model: 'haiku' })).error, /só nas sessões do Claude Code e do Antigravity \(esta é do Codex\)/);
 });
 
-test('Antigravity espera (retry) até a S4; outros agentes: ação erra, correio espera', async () => {
+test('Antigravity sem a caixa dele à vista e sem a parte agents ligada: espera (retry); outros agentes: ação erra, correio espera', async () => {
   const w = world({ 3: new FakeClaude() });
   const agy = { id: 'a1', pid: 3, agent: 'agy', state: 'idle' };
   assert.equal((await w.executor.deliver(agy, 'oi')).retry, true);

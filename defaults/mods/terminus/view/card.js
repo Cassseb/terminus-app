@@ -133,7 +133,8 @@ function optionList(ctx, idp, options, { picked, checks, onPick }) {
       .child(badge)
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(h_flex().gap(6).items_center().flex_wrap()
-          .child(div().text_size(12.5).text_color(t.foreground).child(A.stripRecommended(o.label)))
+          // min_w(0): numa coluna estreita (a lateral do notch, 404 px) o texto quebra em vez de vazar
+          .child(div().min_w(0).flex_shrink().text_size(12.5).text_color(t.foreground).child(A.stripRecommended(o.label)))
           .when(rec, (e) => e.child(div().px(4).rounded(3).bg(t.accent + "22").text_size(9.5).text_color(t.accent).child(T.card.recommended))))
         .when(Boolean(o.description), (e) => e.child(div().text_size(11).text_color(t.dim).child(o.description))));
     if (!ctx.interactive) return row;
@@ -605,8 +606,9 @@ function footer(ctx) {
  * O cartão da pendência de uma sessão. `actions.answer(sessionId, answer)` devolve
  * Promise<{ ok?, error? }>. Sem `actions`, ou com `s.where.canAnswer === false` (a sessão roda
  * fora do Terminus), o cartão só mostra a pergunta, sem botões.
+ * `opts.bare`: sem a caixa em volta (o notch põe o cartão no corpo dele, com o cabeçalho e o paginador).
  */
-export function pendingCard(t, s, snap, actions) {
+export function pendingCard(t, s, snap, actions, opts = {}) {
   const p = s.pending;
   const st = stateFor(s, p);
   const elsewhere = s.where?.canAnswer === false;
@@ -640,7 +642,8 @@ export function pendingCard(t, s, snap, actions) {
     },
   };
   const leader = leaderNote(ctx, actions);
-  return v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border)
+  const box = opts.bare ? v_flex().id(`card-${s.id}-${opts.bare}`).gap(10) : v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border);
+  return box
     // apontar o mouse no cartão faz nascer as caixas de texto (não dá para nascerem no render)
     .on_hover((hovered, cx) => {
       if (!hovered) return;

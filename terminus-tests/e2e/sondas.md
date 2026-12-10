@@ -48,7 +48,7 @@ Evidência (`prova-x0/log/sonda1-*.json`):
 
 ## Sonda 2 · o `terminus-win.exe` alcança um terminal do `tm`?
 
-**Pergunta.** `C:\Users\ana\znotch\bin\terminus-win.exe screen <pid>` e `type <pid>` alcançam um `cmd` aberto pelo `tm` da prova (a entrega do correio do Electron nas abas do novo)?
+**Pergunta.** `%USERPROFILE%\znotch\bin\terminus-win.exe screen <pid>` e `type <pid>` alcançam um `cmd` aberto pelo `tm` da prova (a entrega do correio do Electron nas abas do novo)?
 
 **Como foi medida.** `sondas/sonda2.mjs`: `tm run --bg --keep` de um `cmd` e de um PowerShell; o pid vem do `tm get <t> --json`. O ajudante lê a tela, digita `text:` + `key:enter` e lê de novo; confere com o `tm read`. Depois um processo neto (um `node` dentro do `cmd`). Na sonda 3 o mesmo, contra o `claude` real. Só contra pids da prova.
 
@@ -79,7 +79,7 @@ Evidência (`prova-x0/log/sonda2.json`, `sonda3*.json`):
 Evidência (`prova-x0/log/sonda3.json` e `sonda3-com-env.json`):
 - **Controle** (app e núcleo abertos com `TERMINUS_DATA_DIR`, sessão aberta pelo `tm run`): os dois ganchos rodaram (`hook_success`, saída 0) e imprimiram só o texto fixo do Terminus. O Haiku respondeu `NAO-VI`. Um `echo %TERMINUS_DATA_DIR%` num `cmd` aberto pelo `tm run` mostrou `%TERMINUS_DATA_DIR%` vazio, com `HC_SESSION=prova-x0` presente.
 - **Por quê**, pelo código do núcleo (`platform/mod.rs`, `core_environment`; `windows_env.rs`): no Windows o núcleo implícito nasce com `env_clear` e o ambiente do usuário lido do registro, mais uma lista fixa (`HC_SESSION`, `XDG_*`, `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `USERNAME`…). O que o app tinha no ambiente não vai para o núcleo, e o `child_env` só repassa `HC_SESSION`. (Isso também deixa as sessões sem `CLAUDECODE`.)
-- **Com o `env` no `terminal.run`**, enviado pelo `tm connect` (uma linha JSON-RPC: `{"id":1,"method":"terminal.run","params":{"argv":[…],"cwd":…,"env":{"TERMINUS_DATA_DIR":"…\\dados"},"keep":true,"labels":{}}}`): o `echo` mostrou `DD=[C:\Users\ana\terminus-herdr\prova-x0\dados]`. No Haiku (sessão `a061f2a6-…`), o `SessionStart:startup` imprimiu `…ela não vai.\nCARTAO-X0-ee5174: você é membro de um grupo de teste da prova X0.`, o `UserPromptSubmit` carregou a linha `LINHA-X0-…`, e o Haiku copiou o cartão literalmente.
+- **Com o `env` no `terminal.run`**, enviado pelo `tm connect` (uma linha JSON-RPC: `{"id":1,"method":"terminal.run","params":{"argv":[…],"cwd":…,"env":{"TERMINUS_DATA_DIR":"…\\dados"},"keep":true,"labels":{}}}`): o `echo` mostrou `DD=[%USERPROFILE%\terminus-herdr\prova-x0\dados]`. No Haiku (sessão `a061f2a6-…`), o `SessionStart:startup` imprimiu `…ela não vai.\nCARTAO-X0-ee5174: você é membro de um grupo de teste da prova X0.`, o `UserPromptSubmit` carregou a linha `LINHA-X0-…`, e o Haiku copiou o cartão literalmente.
 - Na mesma sessão: o `~/.claude/sessions/<pid>.json` existia ao fim (lido depois da primeira mensagem; antes dela não o conferi, a armadilha já conhecida), com `sessionId`, `pid`, `status`; e o `terminus_peers` chegou ao ouvinte (sonda 1) com o `claudeSession` igual.
 - O gancho de `Stop` também usa o `TERMINUS_DATA_DIR` (`hooks/stop.log`, pelo código); nas duas rodadas nenhum `stop.log` apareceu na prova, e nada foi gravado na pasta do Electron.
 

@@ -12,9 +12,10 @@
 //                                                    nosso: depois de reler a mudança do Electron e
 //                                                    ajustar à mão, grava o sha256 novo dele
 //
-// O Electron nunca é gravado: só lido (C:\Users\ana\znotch, ou TERMINUS_ELECTRON_SRC).
+// O Electron nunca é gravado: só lido (~/znotch, ou TERMINUS_ELECTRON_SRC).
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,7 +36,9 @@ export function readManifest() {
 
 /** A raiz do Electron, se existir nesta máquina (senão null: a CI, outro PC). */
 export function electronRoot(manifest) {
-  const root = process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root;
+  // `~/znotch` no SOURCES.json: a pasta pessoal de quem roda (o repositório não guarda o usuário de ninguém)
+  const raw = process.env.TERMINUS_ELECTRON_SRC || manifest.electron.root;
+  const root = typeof raw === 'string' && raw.startsWith('~') ? path.join(os.homedir(), raw.slice(1)) : raw;
   return root && fs.existsSync(path.join(root, 'src')) ? root : null;
 }
 
@@ -62,6 +65,37 @@ export function functionText(src, name) {
   while (end < lines.length && lines[end] !== '}') end++;
   if (end >= lines.length) return null;
   return lines.slice(start, end + 1).join('\n');
+}
+
+/**
+ * O texto de uma declaração `const` (ou `export const`) do topo do arquivo, com o comentário logo acima: a linha
+ * `const NOME …;` sozinha, ou, numa declaração de várias linhas, até a primeira linha da coluna 0 que fecha (`}`,
+ * `]` ou `)`) e termina com `;`. S4: as constantes que as funções copiadas usam (`num`, `RULE`…) e os dados dos
+ * testes copiados (`meta`, `PERM`…) — a entrada lista os nomes em `consts`.
+ */
+export function constText(src, name) {
+  const lines = norm(src).split('\n');
+  const re = new RegExp(`^(?:export )?const ${name}\\b`);
+  const i = lines.findIndex((l) => re.test(l));
+  if (i < 0) return null;
+  let start = i;
+  while (start > 0 && /^(\/\/|\/\*\*| \*)/.test(lines[start - 1])) start--;
+  let end = i;
+  if (!/;\s*$/.test(lines[i])) {
+    end = i + 1;
+    while (end < lines.length && !/^[\]})].*;\s*$/.test(lines[end])) end++;
+    if (end >= lines.length) return null;
+  }
+  return lines.slice(start, end + 1).join('\n');
+}
+
+/** As constantes (`consts`) de uma entrada, na ordem dela; sem a lista, nenhuma. */
+function constBlocks(entry, original, label) {
+  return (entry.consts ?? []).map((name) => {
+    const t = constText(original, name);
+    if (t == null) throw new Error(`${label}: a constante ${name} não está mais no original`);
+    return t;
+  });
 }
 
 /** Um bloco `test('título', …);` do arquivo de testes: da linha `test(` até a `});` da coluna 0. */
@@ -101,6 +135,7 @@ function libHeader(entry, manifest) {
   const lines = [`// Terminus: trazido do Terminus em Electron (Cassseb/terminus, ${entry.from}, ${e.commit}), sem mudar a lógica.`];
   if (entry.kind === 'functions') {
     lines.push(`// Só as funções puras (${entry.functions.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
+    if (entry.consts?.length) lines.push(`// Com as constantes do topo que elas usam (${entry.consts.join(', ')}), também literais.`);
   } else {
     lines.push('// Só os imports apontam para .js.');
   }
@@ -115,12 +150,17 @@ function testHeader(entry, manifest) {
   return lines.join('\n');
 }
 
+// O usuário da máquina de quem recopia (o nome da pasta pessoal) nunca vai para o repositório: onde os
+// dados de exemplo do Electron o trazem (um caminho, um nome de sessão), ele vira "ana".
+const ME = path.basename(os.homedir());
+export const scrubUser = (text) => (ME.length >= 4 ? text.split(ME).join('ana') : text);
+
 /** A cópia de um módulo de lib/, a partir do original (kind "file" ou "functions"). */
 export function buildLib(entry, original, manifest) {
   const label = entry.from;
   if (entry.kind === 'file') {
     const body = rewriteLibImports(applyPatches(norm(original), entry.patches, label));
-    return `${libHeader(entry, manifest)}\n${body}`;
+    return scrubUser(`${libHeader(entry, manifest)}\n${body}`);
   }
   if (entry.kind === 'functions') {
     const blocks = entry.functions.map((name) => {
@@ -128,7 +168,7 @@ export function buildLib(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: a função ${name} não está mais no original`);
       return t;
     });
-    return `${libHeader(entry, manifest)}\n\n${blocks.join('\n\n')}\n`;
+    return scrubUser(`${libHeader(entry, manifest)}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -138,7 +178,7 @@ export function buildTest(entry, original, manifest) {
   const label = entry.from;
   if (entry.kind === 'file') {
     const body = rewriteTestImports(applyPatches(norm(original), entry.patches, label));
-    return `${testHeader(entry, manifest)}\n${body}`;
+    return scrubUser(`${testHeader(entry, manifest)}\n${body}`);
   }
   if (entry.kind === 'tests') {
     const blocks = entry.only.map((title) => {
@@ -146,7 +186,7 @@ export function buildTest(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: o teste "${title}" não está mais no original`);
       return t;
     });
-    return `${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${blocks.join('\n\n')}\n`;
+    return scrubUser(`${testHeader(entry, manifest)}\n${entry.imports.join('\n')}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
 }
@@ -209,6 +249,7 @@ export function write(manifest, root) {
     if (e.kind === 'functions') {
       e.functionSha256 = Object.fromEntries(e.functions.map((f) => [f, sha256(functionText(orig, f))]));
     }
+    if (e.consts?.length) e.constSha256 = Object.fromEntries(e.consts.map((c) => [c, sha256(constText(orig, c))]));
     done.push(`${group} ${name}: regravado`);
   }
   fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);

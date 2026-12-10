@@ -1,4 +1,4 @@
-// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/automation-store.test.mjs, c2601d8), sem mudar,
+// Terminus: os testes do Terminus em Electron (Cassseb/terminus, src/main/automation-store.test.mjs, 915b00b), sem mudar,
 // rodando contra as cópias em defaults/mods/terminus/lib.
 // Terminus: roda os testes do automation-store do Electron contra o adaptador, com o io do node:fs (sem `rename`, para provar a cópia do arquivo ilegível). O resto é o original.
 import test from 'node:test';

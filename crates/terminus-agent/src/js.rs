@@ -1,0 +1,328 @@
+//! As regras do JavaScript que os scripts do Electron seguem sem dizer, para
+//! a saída sair igual byte a byte: o que é espaço no `trim()` e no `\s`, como
+//! um número vira texto, o `String(x)`, o que é "verdadeiro", o
+//! `JSON.stringify` (a ordem das chaves do V8) e o `JSON.parse`.
+
+use serde_json::{Map, Number, Value};
+
+/// O `\s` e o `trim()` do JavaScript: os espaços (Zs, o tab, o VT, o FF, o
+/// U+FEFF) e as quebras de linha (LF, CR, U+2028, U+2029). O U+0085 não entra
+/// (o `str::trim` do Rust o tiraria; o do JavaScript, não).
+pub fn is_space(c: char) -> bool {
+    matches!(
+        c,
+        '\u{9}' | '\u{A}' | '\u{B}' | '\u{C}' | '\u{D}' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}'
+    )
+}
+
+pub fn trim(s: &str) -> &str {
+    s.trim_matches(is_space)
+}
+
+pub fn trim_start(s: &str) -> &str {
+    s.trim_start_matches(is_space)
+}
+
+pub fn trim_end(s: &str) -> &str {
+    s.trim_end_matches(is_space)
+}
+
+/// O campo de um objeto (`o.k`, `o?.k`); de qualquer outra coisa, nada.
+pub fn get<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+    v?.as_object()?.get(k)
+}
+
+/// O `x ?? y` sobre um campo: nada e `null` contam como ausentes.
+pub fn present(v: Option<&Value>) -> Option<&Value> {
+    v.filter(|v| !v.is_null())
+}
+
+/// `!!x`.
+pub fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// `a === b` entre dois valores que vieram de JSON (objetos e listas nunca são o mesmo).
+pub fn strict_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::String(x), Value::String(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Um número como o JavaScript o escreve (`Number.prototype.toString`): os
+/// inteiros até 2^53 como vieram, o resto pelo double mais próximo.
+pub fn number(n: &Number) -> String {
+    const SAFE: u64 = 1 << 53;
+    if let Some(u) = n.as_u64().filter(|u| *u <= SAFE) {
+        return u.to_string();
+    }
+    if let Some(i) = n.as_i64().filter(|i| i.unsigned_abs() <= SAFE) {
+        return i.to_string();
+    }
+    float(n.as_f64().unwrap_or(f64::NAN))
+}
+
+/// O `Number::toString` do ECMAScript: os dígitos mais curtos que voltam ao
+/// mesmo double, sem expoente entre 1e-7 e 1e21.
+pub fn float(x: f64) -> String {
+    if x == 0.0 {
+        return "0".into();
+    }
+    if x.is_nan() {
+        return "NaN".into();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+    }
+    let sign = if x < 0.0 { "-" } else { "" };
+    // o `{:e}` do Rust dá os dígitos mais curtos: "1.2345e-7", "5e0"
+    let e = format!("{:e}", x.abs());
+    let (mantissa, exp) = e.split_once('e').unwrap_or((e.as_str(), "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let k = digits.len() as i32;
+    let n = exp + 1;
+    let body = if k <= n && n <= 21 {
+        format!("{digits}{}", "0".repeat((n - k) as usize))
+    } else if 0 < n && n <= 21 {
+        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
+    } else if -6 < n && n <= 0 {
+        format!("0.{}{digits}", "0".repeat((-n) as usize))
+    } else {
+        let e = n - 1;
+        let m = if k == 1 { digits.clone() } else { format!("{}.{}", &digits[..1], &digits[1..]) };
+        format!("{m}e{}{}", if e >= 0 { "+" } else { "-" }, e.abs())
+    };
+    format!("{sign}{body}")
+}
+
+/// `String(x)` (e o `${x}` de um valor que existe).
+pub fn string(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => number(n),
+        Value::String(s) => s.clone(),
+        // Array.prototype.join(","): null e undefined viram ""
+        Value::Array(a) => a.iter().map(|e| if e.is_null() { String::new() } else { string(e) }).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// `${x}` num template: o que falta vira "undefined".
+pub fn template(v: Option<&Value>) -> String {
+    v.map_or_else(|| "undefined".into(), string)
+}
+
+/// `s.slice(0, n)`: as primeiras n unidades UTF-16 (meio par vira U+FFFD, como na gravação do Node).
+pub fn slice16(s: &str, n: usize) -> String {
+    let units: Vec<u16> = s.encode_utf16().take(n).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// `JSON.stringify(v)`, com a ordem das chaves do V8: as que são índice
+/// (0, 1, 42…) primeiro, em ordem; as outras na ordem em que entraram.
+pub fn stringify(v: &Value) -> String {
+    let mut out = String::new();
+    write(v, &mut out);
+    out
+}
+
+fn write(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => {
+            let x = n.as_f64().unwrap_or(0.0);
+            out.push_str(&if x.is_finite() { number(n) } else { "null".into() })
+        }
+        Value::String(s) => quote(s, out),
+        Value::Array(a) => {
+            out.push('[');
+            for (i, e) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write(e, out);
+            }
+            out.push(']');
+        }
+        Value::Object(m) => {
+            out.push('{');
+            for (i, (k, e)) in ordered(m).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                quote(k, out);
+                out.push(':');
+                write(e, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// O escape do `JSON.stringify` é o do serde_json: `"`, `\`, \b \f \n \r \t e \u00xx em minúsculas.
+fn quote(s: &str, out: &mut String) {
+    out.push_str(&serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()));
+}
+
+fn index_key(k: &str) -> Option<u32> {
+    let b = k.as_bytes();
+    if b.is_empty() || b.len() > 10 || !b.iter().all(u8::is_ascii_digit) || (b.len() > 1 && b[0] == b'0') {
+        return None;
+    }
+    k.parse::<u64>().ok().filter(|n| *n <= 4_294_967_294).map(|n| n as u32)
+}
+
+fn ordered(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut idx: Vec<(u32, &String, &Value)> = m.iter().filter_map(|(k, v)| index_key(k).map(|n| (n, k, v))).collect();
+    idx.sort_by_key(|(n, ..)| *n);
+    idx.into_iter().map(|(_, k, v)| (k, v)).chain(m.iter().filter(|(k, _)| index_key(k).is_none())).collect()
+}
+
+/// `JSON.parse(s)`, ou nada se der erro. O serde_json recusa um `\uD800`
+/// sozinho, que o JavaScript aceita; aí ele vira U+FFFD (o que o Node
+/// escreveria em UTF-8 de qualquer jeito) e se lê de novo.
+pub fn parse(s: &str) -> Option<Value> {
+    match serde_json::from_str(s) {
+        Ok(v) => Some(v),
+        Err(_) if s.contains("\\u") => serde_json::from_str(&lone_surrogates(s)).ok(),
+        Err(_) => None,
+    }
+}
+
+fn hex4(b: &[u8]) -> Option<u32> {
+    let t = std::str::from_utf8(b.get(..4)?).ok()?;
+    if t.bytes().all(|c| c.is_ascii_hexdigit()) { u32::from_str_radix(t, 16).ok() } else { None }
+}
+
+/// Troca, dentro das strings, cada `\uD800`–`\uDFFF` sem par por `�`.
+fn lone_surrogates(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    let mut in_string = false;
+    while i < b.len() {
+        let c = b[i];
+        if !in_string {
+            in_string = c == b'"';
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        match c {
+            b'"' => {
+                in_string = false;
+                out.push(c);
+                i += 1;
+            }
+            b'\\' if b.get(i + 1) == Some(&b'u') => match hex4(&b[i + 2..]) {
+                Some(0xD800..=0xDBFF) => {
+                    let low = (b.get(i + 6) == Some(&b'\\') && b.get(i + 7) == Some(&b'u')).then(|| hex4(&b[i + 8..])).flatten();
+                    if matches!(low, Some(0xDC00..=0xDFFF)) {
+                        out.extend_from_slice(&b[i..i + 12]);
+                        i += 12;
+                    } else {
+                        out.extend_from_slice(b"\\uFFFD");
+                        i += 6;
+                    }
+                }
+                Some(0xDC00..=0xDFFF) => {
+                    out.extend_from_slice(b"\\uFFFD");
+                    i += 6;
+                }
+                _ => {
+                    out.extend_from_slice(&b[i..(i + 2).min(b.len())]);
+                    i += 2;
+                }
+            },
+            b'\\' => {
+                out.extend_from_slice(&b[i..(i + 2).min(b.len())]);
+                i += 2;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn numbers_as_javascript_writes_them() {
+        for (x, want) in [
+            (0.1, "0.1"),
+            (123.456, "123.456"),
+            (1e21, "1e+21"),
+            (1e20, "100000000000000000000"),
+            (1e-7, "1e-7"),
+            (1.5e-7, "1.5e-7"),
+            (0.000001, "0.000001"),
+            (-2.5, "-2.5"),
+            (-0.0, "0"),
+            (5e-324, "5e-324"),
+            (1.7976931348623157e308, "1.7976931348623157e+308"),
+            (9007199254740994.0, "9007199254740994"),
+        ] {
+            assert_eq!(float(x), want, "{x}");
+        }
+        let n = |s: &str| number(&serde_json::from_str::<Number>(s).unwrap());
+        assert_eq!(n("1.0"), "1");
+        assert_eq!(n("-0"), "0");
+        assert_eq!(n("42"), "42");
+        assert_eq!(n("18446744073709551615"), "18446744073709552000");
+        assert_eq!(n("-9007199254740993"), "-9007199254740992");
+    }
+
+    #[test]
+    fn trim_is_javascripts() {
+        assert_eq!(trim("\u{FEFF}\u{A0}\u{2028} a \u{3000}\t"), "a");
+        // o U+0085 não é espaço no JavaScript
+        assert_eq!(trim("\u{85}a\u{85}"), "\u{85}a\u{85}");
+        assert_eq!(trim_end("a \r"), "a");
+        assert_eq!(trim_start("\n\u{200A}b "), "b ");
+    }
+
+    #[test]
+    fn string_truthy_and_equality() {
+        assert_eq!(string(&json!([1, null, "a", [2, 3], {"x": 1}])), "1,,a,2,3,[object Object]");
+        assert_eq!(string(&json!(true)), "true");
+        assert_eq!(template(None), "undefined");
+        assert_eq!(template(Some(&Value::Null)), "null");
+        assert!(!truthy(Some(&json!(0))) && !truthy(Some(&json!(""))) && !truthy(None));
+        assert!(truthy(Some(&json!([]))) && truthy(Some(&json!({}))) && truthy(Some(&json!("0"))));
+        assert!(strict_eq(&json!(1), &json!(1.0)) && !strict_eq(&json!({}), &json!({})) && !strict_eq(&json!("1"), &json!(1)));
+        assert_eq!(slice16("😀😀😀😀😀", 3), "😀\u{FFFD}");
+    }
+
+    #[test]
+    fn stringify_keeps_v8s_key_order() {
+        let v = parse(r#"{"b":1,"10":2,"a":[1.0,"é\n\u0001"],"2":null,"01":3}"#).unwrap();
+        assert_eq!(stringify(&v), r#"{"2":null,"10":2,"b":1,"a":[1,"é\n\u0001"],"01":3}"#);
+    }
+
+    #[test]
+    fn parse_takes_a_lone_surrogate_like_javascript() {
+        assert_eq!(parse(r#"{"t":"a\ud800b"}"#), Some(json!({"t": "a\u{FFFD}b"})));
+        assert_eq!(parse(r#"{"t":"\udc00 😀 \\ud800"}"#), Some(json!({"t": "\u{FFFD} 😀 \\ud800"})));
+        assert_eq!(parse("{\"t\": 1"), None);
+        assert_eq!(parse(" [1] \r\n"), Some(json!([1])));
+    }
+}

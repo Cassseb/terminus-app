@@ -5,9 +5,9 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const PROVA = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-x0').replace(/\\/g, '/');
-export const TERMINUS_EXE = process.env.TERMINUS_EXE || 'C:/Users/ana/terminus-herdr/prova3/app/terminus/terminus.exe';
-export const TM = process.env.TM || 'C:/Users/ana/terminus-herdr/prova3/core/tm.exe';
+export const PROVA = (process.env.PROVA || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova-x0').replace(/\\/g, '/');
+export const TERMINUS_EXE = process.env.TERMINUS_EXE || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova3/app/terminus/terminus.exe';
+export const TM = process.env.TM || (process.env.USERPROFILE || process.env.HOME || '').replace(/\\/g, '/') + '/terminus-herdr/prova3/core/tm.exe';
 export const LOG = `${PROVA}/log`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

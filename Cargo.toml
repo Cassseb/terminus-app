@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/ghostty-sys", "crates/herdr-shell"]
+members = ["crates/ghostty-sys", "crates/herdr-shell", "crates/terminus-agent"]
 exclude = ["crates/herdr-shell/rquickjs-compat", "vendor/gpui-kit", "vendor/gpui-pre", "vendor/gpui-pre-wgpu", "vendor/gpui-pre-apple", "vendor/gpui-pre-linux", "vendor/gpui-pre-macos", "vendor/gpui-pre-windows", "vendor/quickjs-jit-runtime", "vendor/zed-xim", "vendor/xim-ctext"]
 resolver = "2"
 
@@ -69,6 +69,8 @@ gpui_macos = { package = "gpui-pre-macos", version = "=0.3.14", features = ["ren
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSDockTile", "NSResponder"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString"] }
+# Terminus: the notch's NSWindow (src/terminus_notch/mac.rs).
+raw-window-handle = "0.6"
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui-pre-windows", version = "=0.3.14", features = ["render-to-image"] }
@@ -85,9 +87,10 @@ winresource = "0.1"
 
 # Terminus: the Windows features of the `terminus` host module (src/terminus_*.rs),
 # apart from upstream's list (features add up): the mail channel's named pipe,
-# processes and their parents, the user's name, and the machine (S1).
+# processes and their parents, the user's name, and the machine (S1); the notch's window
+# (src/terminus_notch/win.rs: the monitors, the DWM corners, the per-monitor DPI).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_WindowsProgramming", "Win32_System_ProcessStatus", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_WindowsProgramming", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi"] }
 
 # herdr-shell's LLRT modules must share its quickjs-jit VM.
 [patch.crates-io]

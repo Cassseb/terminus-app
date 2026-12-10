@@ -9,6 +9,9 @@
 //! - `processes(pids)`: which processes still run, and when each started (the
 //!   registry in ~/.claude/sessions names pids that may be gone or reused).
 //!
+//! - `notch()`, `notchAction(a)`, `notchFit(w, h)`: the notch window's state,
+//!   what to do with it, and the box its body needs (src/terminus_notch.rs).
+//!
 //! Only files under the person's home are read.
 
 use herdr_shell::{HostError, HostModule, HostValue};
@@ -84,6 +87,12 @@ export function fileInfo(path: string): Promise<{ size: number; mtime: number } 
 export function listFiles(dir: string): Promise<{ name: string; size: number; mtime: number }[] | null>;
 /** For each pid: whether it runs, and its start (Windows: the FILETIME, as in ~/.claude/sessions; elsewhere null). */
 export function processes(pids: number[]): Promise<Record<string, { alive: boolean; start: string | null }>>;
+/** The notch (a window above every program): its state, or null where the app has none. `pointer`: the pointer is over its window; `active`: it has the keyboard; `work`: the screen's work area, in logical pixels. */
+export function notch(): { supported: boolean; on: boolean; shown: boolean; layout: "top" | "symbol" | "side" | "float"; edge: "left" | "right"; fillet: number; bar: number; hotkey: string; hotkeyOk: boolean | null; screens: number; pointer: boolean; active: boolean; work: { width: number; height: number } } | null;
+/** Asks the notch to: toggle, show, hide, on, off, layout-top|symbol|side|float, screen-next, screen-1…9, screen-cursor, focus-app (the main window to the front), release (the keyboard back to the program that had it). False when it isn't one of these, or there is no notch. */
+export function notchAction(action: string): boolean;
+/** The box the notch's body needs, in logical pixels (without the fillets): the window grows to it now and shrinks to it after the closing motion. */
+export function notchFit(width: number, height: number): boolean;
 "#;
 
 /// Reads at most this much from a tail.
@@ -114,6 +123,9 @@ pub fn module() -> HostModule {
             };
             Ok(blocking(move || Ok(crate::mods::to_host(&processes(&pids)))))
         })
+        .function("notch", |_| Ok(crate::mods::to_host(&crate::terminus_notch::state())))
+        .function("notchAction", |a| Ok(HostValue::Bool(crate::terminus_notch::action(a.string(0)?))))
+        .function("notchFit", |a| Ok(HostValue::Bool(crate::terminus_notch::fit(a.number(0)?, a.number(1)?))))
         .declarations(DECLARATIONS)
 }
 

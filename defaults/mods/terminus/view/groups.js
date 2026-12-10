@@ -18,12 +18,15 @@
 //
 // O "Reabrir" do membro fora do ar e o "Reabrir todas (N)" do cabeçalho são a peça do G6
 // (view/reopen.js, `reopenView`), ligada aqui. Ficam para os outros pacotes (cada um acrescenta o seu
-// aqui ou na linha da sessão): o "Organizar" (G2), os pedidos do líder (G5) e a Atualização (S3).
+// aqui ou na linha da sessão): o "Organizar" (G2) e os pedidos do líder (G5).
+// A Atualização do Maestro (S3, view/group-update.js, o `UpdateBlock` do Groups.tsx) fecha a caixa do grupo aberto que tem
+// alguém no ar (resumido não a mostra), com a régua e o título dela.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { G } from "../texts/groups.js";
 import { groupSections, panelSections, groupColor, headerFacts, commandBlock, commandWhyText, foldAll } from "./groups-calc.js";
 import { reopenView } from "./reopen.js";
+import { groupUpdate } from "./group-update.js";
 
 const ICON = {
   open: "mods/workspace-chrome/chevron-down.svg",
@@ -269,7 +272,20 @@ function groupBox(t, sec, ctx) {
     .child(v_flex().pl(8).pr(2).pb(4)
       .child(header(t, sec, ctx))
       .children(rows)
-      .children(sec.offline.map((m) => offlineRow(t, g, m, ctx))));
+      .children(sec.offline.map((m) => offlineRow(t, g, m, ctx)))
+      .children(updatePiece(t, sec, ctx)));
+}
+
+/** A Atualização do Maestro no grupo aberto com alguém no ar (S3); uma peça que falha não derruba a caixa. */
+function updatePiece(t, sec, ctx) {
+  if (sec.compact || !sec.sessions.length) return [];
+  try {
+    const el = groupUpdate(t, { snap: ctx.snap, mode: ctx.appMode, now: ctx.now, group: sec.group }, ctx.actions, { groupId: sec.group.id, compact: false });
+    return el ? [div().mr(8).pb(2).child(el)] : [];
+  } catch (e) {
+    console.log(`terminus: a peça group-update falhou: ${e?.message ?? e}`);
+    return [];
+  }
 }
 
 // ── As ferramentas (com dois grupos ou mais) e o rodapé dos ocultos ────────────────────────────
@@ -343,6 +359,8 @@ export function groupsView(t, data, actions, _opts = {}) {
   const sessions = snap.sessions ?? [];
   const ctx = {
     actions,
+    snap,
+    now: data.now ?? Date.now(),
     mode: snap.automation.mode ?? null,
     appMode: data.mode ?? null,
     sessions,
