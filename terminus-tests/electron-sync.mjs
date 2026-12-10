@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Terminus: recopia do Terminus em Electron (Cassseb/terminus) os módulos puros e os testes dele,
-// conforme a receita de defaults/mods/terminus/lib/SOURCES.json. Fica FORA da CI (a CI não tem o
+// Terminus: recopia do Terminus em Electron (Cassseb/terminus) os módulos puros, os testes dele e os
+// arquivos que vão como estão (as skills, S5), conforme a receita de defaults/mods/terminus/lib/SOURCES.json. Fica FORA da CI (a CI não tem o
 // Electron); quem trava as cópias na CI é terminus-tests/lib-sources.test.mjs.
 //
 //   node terminus-tests/electron-sync.mjs            confere: lista o que o Electron mudou depois
@@ -22,7 +22,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const APP = path.resolve(HERE, '..');
-export const LIB_DIR = path.join(APP, 'defaults', 'mods', 'terminus', 'lib');
+export const MOD_DIR = path.join(APP, 'defaults', 'mods', 'terminus');
+export const LIB_DIR = path.join(MOD_DIR, 'lib');
 export const TESTS_DIR = path.join(HERE, 'electron');
 export const SOURCES_FILE = path.join(LIB_DIR, 'SOURCES.json');
 
@@ -51,12 +52,13 @@ export function readOriginal(root, from) {
 }
 
 /**
- * O texto de uma função exportada, com o comentário que vem logo acima: do primeiro `//`, `/**` ou
- * ` *` contíguo até a linha `}` na coluna 0. É o que o SOURCES.json hasheia e o que se copia.
+ * O texto de uma função do topo do arquivo (exportada ou não: S5, o `cmdPath` e o `readSettings` do doctor.mjs),
+ * com o comentário que vem logo acima: do primeiro `//`, `/**` ou ` *` contíguo até a linha `}` na coluna 0. É o
+ * que o SOURCES.json hasheia e o que se copia.
  */
 export function functionText(src, name) {
   const lines = norm(src).split('\n');
-  const re = new RegExp(`^export (?:async )?function ${name}\\b`);
+  const re = new RegExp(`^(?:export )?(?:async )?function ${name}\\b`);
   const i = lines.findIndex((l) => re.test(l));
   if (i < 0) return null;
   let start = i;
@@ -133,9 +135,13 @@ export function applyPatches(text, patches = [], label = '') {
 function libHeader(entry, manifest) {
   const e = manifest.electron;
   const lines = [`// Terminus: trazido do Terminus em Electron (Cassseb/terminus, ${entry.from}, ${e.commit}), sem mudar a lógica.`];
-  if (entry.kind === 'functions') {
+  if (entry.kind === 'functions' && !entry.functions.length) {
+    lines.push(`// Só as constantes do topo (${entry.consts.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
+  } else if (entry.kind === 'functions') {
     lines.push(`// Só as funções puras (${entry.functions.join(', ')}), literais: o resto do arquivo usa Node (${entry.node}) e não vem para cá.`);
     if (entry.consts?.length) lines.push(`// Com as constantes do topo que elas usam (${entry.consts.join(', ')}), também literais.`);
+    if (entry.imports?.length) lines.push('// O que elas pedem do Node (o `path`, ler um arquivo) vem do import abaixo, sobre o que o app dá a um mod.');
+    if (entry.exports?.length) lines.push(`// No fim, exportadas também as de dentro que o mod usa (${entry.exports.join(', ')}).`);
   } else {
     lines.push('// Só os imports apontam para .js.');
   }
@@ -168,9 +174,25 @@ export function buildLib(entry, original, manifest) {
       if (t == null) throw new Error(`${label}: a função ${name} não está mais no original`);
       return t;
     });
-    return scrubUser(`${libHeader(entry, manifest)}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}\n`);
+    // S5: os imports do que as funções pedem do Node (sobre o app) e as de dentro exportadas no fim
+    const imports = entry.imports?.length ? `\n${entry.imports.join('\n')}` : '';
+    const exports = entry.exports?.length ? `\n\nexport { ${entry.exports.join(', ')} };` : '';
+    return scrubUser(`${libHeader(entry, manifest)}${imports}\n\n${[...constBlocks(entry, original, label), ...blocks].join('\n\n')}${exports}\n`);
   }
   throw new Error(`${label}: kind ${entry.kind} não se gera`);
+}
+
+/** S5: um arquivo que vai como está (kind "raw": as skills), só com o texto em \n. */
+export function buildAsset(entry, original) {
+  if (entry.kind !== 'raw') throw new Error(`${entry.from}: kind ${entry.kind} não se gera como arquivo`);
+  return scrubUser(norm(original));
+}
+
+/** A cópia de uma entrada, pelo grupo dela ('lib', 'teste' ou 'asset'). */
+export function buildCopy(group, entry, original, manifest) {
+  if (group === 'lib') return buildLib(entry, original, manifest);
+  if (group === 'asset') return buildAsset(entry, original);
+  return buildTest(entry, original, manifest);
 }
 
 /** A cópia de um arquivo de testes (kind "file", ou "tests": só os testes listados em `only`). */
@@ -196,6 +218,8 @@ export function entries(manifest) {
   const out = [];
   for (const [name, e] of Object.entries(manifest.libs)) out.push(['lib', name, e, path.join(LIB_DIR, name)]);
   for (const [name, e] of Object.entries(manifest.tests)) out.push(['teste', name, e, path.join(TESTS_DIR, name)]);
+  // S5: os arquivos que vão como estão, com o caminho a partir da pasta do mod (skills/SKILL.md…)
+  for (const [name, e] of Object.entries(manifest.assets ?? {})) out.push(['asset', name, e, path.join(MOD_DIR, ...name.split('/'))]);
   return out;
 }
 
@@ -241,7 +265,7 @@ export function write(manifest, root) {
       if (sha256(orig) !== e.originalSha256) done.push(`${group} ${name}: o original mudou — adaptador NÃO regravado (é nosso; ajuste à mão e rode --ack-adapter)`);
       continue;
     }
-    const text = group === 'lib' ? buildLib(e, orig, manifest) : buildTest(e, orig, manifest);
+    const text = buildCopy(group, e, orig, manifest);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
     e.originalSha256 = sha256(orig);

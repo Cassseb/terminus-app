@@ -1,5 +1,6 @@
 // Terminus: a trava dos módulos trazidos do Electron (lib/SOURCES.json).
-//  - na CI e em qualquer máquina: cada cópia (lib/ e terminus-tests/electron/) é exatamente a que o
+//  - na CI e em qualquer máquina: cada cópia (lib/, terminus-tests/electron/ e os arquivos que vão como
+//    estão, `assets`: as skills da S5) é exatamente a que o
 //    SOURCES.json registra; ninguém mexe nela à mão (o caminho é electron-sync.mjs --write);
 //  - nenhum módulo de lib/ importa node:*, fs, path… (o QuickJS do app não tem Node);
 //  - todo import relativo de lib/ aponta para um arquivo que existe;
@@ -13,8 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   LIB_DIR,
-  buildLib,
-  buildTest,
+  buildCopy,
   electronRoot,
   entries,
   functionText,
@@ -129,7 +129,7 @@ test('o Electron: a cópia é o que o recopiador faz do original (só os imports
       t.diagnostic(`${name}: original mudou, comparação pulada`);
       continue;
     }
-    const expected = group === 'lib' ? buildLib(e, orig, manifest) : buildTest(e, orig, manifest);
+    const expected = buildCopy(group, e, orig, manifest);
     assert.equal(sha256(fs.readFileSync(file, 'utf8')), sha256(expected), `${name}: a cópia não é o que o electron-sync.mjs gera do original`);
   }
 });
