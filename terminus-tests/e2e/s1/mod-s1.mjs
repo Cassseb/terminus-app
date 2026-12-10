@@ -26,6 +26,28 @@ function log(obj) {
 
 const errorText = (e) => String((e && e.message) || e);
 
+/**
+ * O retrato do serviço do Terminus (o mesmo `globalThis` da janela: service.js o guarda em `__terminusService`), só
+ * lido: os limites (as janelas, de onde vieram, de quando), quantas sessões e de quando é a amostra da máquina.
+ */
+function snapSummary() {
+  const svc = globalThis.__terminusService;
+  const snap = svc && !svc.retired ? svc.snap : null;
+  if (!snap) return { snap: false };
+  const l = snap.limits ?? {};
+  return {
+    snap: true,
+    windows: (l.windows ?? []).map((w) => ({ id: w.id, label: w.label, used: w.used, resetsAt: w.resetsAt, rolled: Boolean(w.rolled) })),
+    source: l.source ?? null,
+    observedAt: l.observedAt ?? null,
+    note: l.note ?? null,
+    others: (l.others ?? []).length,
+    sessions: (snap.sessions ?? []).length,
+    machineAt: snap.machine?.at ?? null,
+    machineWorst: snap.machine?.worst ?? null,
+  };
+}
+
 async function act(o) {
   const r = { ev: "act", k: o.k, id: o.id };
   const t0 = Date.now();
@@ -34,6 +56,7 @@ async function act(o) {
     else if (o.k === "top") r.v = await topProcesses(o.n || 0);
     else if (o.k === "kill") r.v = await killTree(o.pid);
     else if (o.k === "ping") r.v = true;
+    else if (o.k === "snap") r.v = snapSummary();
   } catch (e) {
     r.error = errorText(e);
   }

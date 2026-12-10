@@ -1,18 +1,21 @@
 // A prova do S1 (a máquina) no Windows, isolada — fora da CI; precisa do pacote do app com o S1 (os rascunhos
 // `ci-windows-s1`) e do núcleo da prova. Não abre sessão de agente.
 //
-//   node prova-s1.mjs monta   a pasta da prova: a casa (settings/shared da prova-x0), casa/terminus/config.json (o dono:
-//                             dataDir e stateDir próprios, relay da prova, test: true), o mod de teste s1prova, log/ e antes/ com
-//                             o sha256 dos arquivos do Electron e do ~/.claude/settings.json
+//   node prova-s1.mjs monta   a pasta da prova: a casa (settings/shared da prova-x0, o notch desligado), casa/terminus/config.json
+//                             (o dono: dataDir e stateDir próprios, relay da prova, test: true), uma CÓPIA dos feeds da statusline,
+//                             do state.json e do ledger.json do Electron (só lidos dele: sem eles as pastas próprias ficam vazias e
+//                             o painel diz "Nenhuma leitura de limite"), o mod de teste s1prova, log/ e antes/ com o sha256 dos
+//                             arquivos do Electron e do ~/.claude/settings.json
 //   node prova-s1.mjs abre    o app da prova (HERDR_APP_HOME e HC_SESSION próprios, sem as variáveis CLAUDE*), a saída em
 //                             log/app.log; a aba do painel do Terminus e a do mod de teste
-//   node prova-s1.mjs prova   as conferências (a medida contra o CIM do Windows, os processos contra o Get-Process, o fechar
-//                             uma árvore, o "O que pesa") e as fotos (`terminus shot`); imprime um JSON
+//   node prova-s1.mjs prova   as conferências (os limites lidos das cópias e o tique que não trava, a medida contra o CIM do
+//                             Windows, os processos contra o Get-Process, o fechar uma árvore aberta pela prova, o "O que pesa")
+//                             e as fotos (`terminus shot`); imprime um JSON
 //   node prova-s1.mjs fecha   fecha a janela e o núcleo da prova, confere que nada sobrou e que os arquivos do Electron
 //                             e o ~/.claude/settings.json têm o mesmo sha256
 //
-// Variáveis: PROVA (padrão C:/Users/ana/terminus-herdr/prova-s1), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe),
-// TM (padrão C:/Users/ana/terminus-herdr/prova3/core/tm.exe), PROVA_X0 (de onde vêm o settings.json e o shared.json).
+// Variáveis: PROVA (padrão ~/terminus-herdr/prova-s1), TERMINUS_EXE (padrão <prova>/app/terminus/terminus.exe), TM (padrão
+// ~/terminus-herdr/prova3/core/tm.exe), PROVA_X0 (de onde vêm o settings.json e o shared.json). ~ é a pasta pessoal de quem roda.
 import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -21,18 +24,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
-const PROVA = (process.env.PROVA || 'C:/Users/ana/terminus-herdr/prova-s1').replace(/\\/g, '/');
+const HOME = (process.env.USERPROFILE || process.env.HOME || os.homedir()).replace(/\\/g, '/');
+const PROVA = (process.env.PROVA || `${HOME}/terminus-herdr/prova-s1`).replace(/\\/g, '/');
 const EXE = process.env.TERMINUS_EXE || `${PROVA}/app/terminus/terminus.exe`;
-const TM = process.env.TM || 'C:/Users/ana/terminus-herdr/prova3/core/tm.exe';
-const PROVA_X0 = (process.env.PROVA_X0 || 'C:/Users/ana/terminus-herdr/prova-x0').replace(/\\/g, '/');
+const TM = process.env.TM || `${HOME}/terminus-herdr/prova3/core/tm.exe`;
+const PROVA_X0 = (process.env.PROVA_X0 || `${HOME}/terminus-herdr/prova-x0`).replace(/\\/g, '/');
 const SESSION = 'prova-s1';
 const CANAL = '\\\\.\\pipe\\terminus-relay-prova-s1';
 const ELECTRON = `\\\\.\\pipe\\terminus-relay-${(os.userInfo().username || 'u').replace(/[^\w.-]/g, '_')}`;
+// as pastas do Terminus em Electron (lib/paths.js, dirsFor): só lidas
+const ELECTRON_DATA = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Terminus');
+const ELECTRON_STATE = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Terminus');
 const ELECTRON_FILES = {
-  relay: path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Terminus', 'relay.json'),
-  automations: path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Terminus', 'automations.json'),
+  relay: path.join(ELECTRON_DATA, 'relay.json'),
+  automations: path.join(ELECTRON_STATE, 'automations.json'),
   settings: path.join(os.homedir(), '.claude', 'settings.json'),
 };
+// o state.json do Electron: copiado na montagem (ele mesmo o regrava enquanto está aberto, então fica fora do "iguais")
+const ELECTRON_STATE_FILE = path.join(ELECTRON_STATE, 'state.json');
 const CONFIG = `${PROVA}/casa/terminus/config.json`;
 const APPLOG = `${PROVA}/log/app.log`;
 const MODLOG = `${PROVA}/log/s1.log`;
@@ -86,6 +95,13 @@ const appLines = () => {
     return fs.readFileSync(APPLOG, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.includes(' terminus: ')).map((l) => l.slice(l.indexOf(' terminus: ') + 11));
   } catch {
     return [];
+  }
+};
+const appText = () => {
+  try {
+    return fs.readFileSync(APPLOG, 'utf8');
+  } catch {
+    return '';
   }
 };
 const modLog = () => {
@@ -145,14 +161,35 @@ async function monta() {
   }
   fs.writeFileSync(path.join(PROVA, 'casa/mods/s1prova/mod.json'), '{"place":"none"}\n');
   fs.writeFileSync(path.join(PROVA, 'casa/mods/s1prova/main.js'), fs.readFileSync(path.join(aqui, 'mod-s1.mjs'), 'utf8').replaceAll('__PROVA__', PROVA));
+  // o notch desligado na prova: senão uma segunda notch desce na tela do dono com os cartões das sessões dele
+  const shared = readJson(path.join(PROVA, 'casa', 'shared.json'), {});
+  fs.writeFileSync(path.join(PROVA, 'casa', 'shared.json'), `${JSON.stringify({ ...shared, 'terminus.notch': 'off' }, null, 2)}\n`);
   const config = { dataDir: win(`${PROVA}/dados`), stateDir: win(`${PROVA}/estado`), relay: CANAL, test: true };
   fs.writeFileSync(CONFIG, `${JSON.stringify(config, null, 2)}\n`);
   const antes = Object.fromEntries(Object.entries(ELECTRON_FILES).map(([k, f]) => [k, sha(f)]));
   fs.writeFileSync(STATE, JSON.stringify({ antes, electronPipe: pipes().includes(path.basename(ELECTRON)) }, null, 2));
   fs.writeFileSync(MODLOG, '');
-  // (o painel da prova não mostra os limites: com dataDir próprio ele lê feeds e state.json próprios, vazios. Copiar os do Electron faz o
-  // motor do painel parar em contas pesadas — não é do S1; os limites se veem no espelho, sem config.json)
-  out({ montada: PROVA, config, antes });
+  // Os limites: com dataDir e stateDir próprios o painel lê feed/, state.json e ledger.json próprios — vazios, o painel diz
+  // "Nenhuma leitura de limite ainda" (a prova de 09/12). Aqui vai uma CÓPIA dos do Electron (só lidos, nunca gravados): os
+  // feeds da statusline, o state.json (a consulta de uso e o histórico dos limites) e o ledger.json (o custo de cada sessão).
+  // Antes da trava do tique (790f20b), o ledger inteiro fazia o tique passar dos 500 ms do QuickJS ("interrupted" no log) e o
+  // retrato parava; a prova confere que agora não para.
+  const copia = { feeds: 0, state: false, ledger: false };
+  fs.mkdirSync(path.join(PROVA, 'dados', 'feed'), { recursive: true });
+  for (const f of fs.existsSync(path.join(ELECTRON_DATA, 'feed')) ? fs.readdirSync(path.join(ELECTRON_DATA, 'feed')) : []) {
+    if (!f.endsWith('.json')) continue;
+    fs.copyFileSync(path.join(ELECTRON_DATA, 'feed', f), path.join(PROVA, 'dados', 'feed', f));
+    copia.feeds += 1;
+  }
+  if (fs.existsSync(ELECTRON_STATE_FILE)) {
+    fs.copyFileSync(ELECTRON_STATE_FILE, path.join(PROVA, 'estado', 'state.json'));
+    copia.state = true;
+  }
+  if (fs.existsSync(path.join(ELECTRON_DATA, 'ledger.json'))) {
+    fs.copyFileSync(path.join(ELECTRON_DATA, 'ledger.json'), path.join(PROVA, 'dados', 'ledger.json'));
+    copia.ledger = true;
+  }
+  out({ montada: PROVA, config, antes, copia });
 }
 
 async function abre() {
@@ -183,8 +220,17 @@ async function prova() {
   const check = (name, ok, info) => checks.push({ name, ok: Boolean(ok), info });
   const sistema = os.platform() === 'win32';
 
+  // 0. os limites (lidos das cópias) e o tique que não trava
+  await sleep(12_000); // duas amostras ao menos (a CPU precisa de duas); o motor já deu uns tiques
+  const resumo = (await rust({ k: 'snap' })).v;
+  const ids = (resumo?.windows ?? []).map((w) => w.id);
+  check('os limites: o retrato tem a janela de 5 h e a da semana (lidas das cópias dos feeds e do state.json)', resumo?.snap && ids.includes('five_hour') && ids.includes('seven_day'), resumo);
+  const st1 = await op('status');
+  await sleep(6000);
+  const st2 = await op('status');
+  check('o tique não trava: o retrato anda (dois retratos novos em 6 s) e nenhum "interrupted" no log do app', st1?.snapshotAt && st2?.snapshotAt > st1.snapshotAt && Date.now() - st2.snapshotAt < 8000 && !appText().includes('interrupted'), { antes: st1?.snapshotAt, depois: st2?.snapshotAt, ha: st2?.snapshotAt ? Date.now() - st2.snapshotAt : null, interrupted: appText().includes('interrupted') });
+
   // 1. a medida do app contra o sistema (o CIM, a mesma fonte do Gerenciador de Tarefas), lado a lado
-  await sleep(12_000); // duas amostras ao menos (a CPU precisa de duas)
   const refScript = [
     "$o = Get-CimInstance Win32_OperatingSystem",
     "$d = Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='C:'\"",
@@ -240,7 +286,7 @@ async function prova() {
   check('as preferências são as da aba Ajustes (machine e machineAlerts, via svc.look)', prefs?.show === true && prefs?.alerts === true, prefs);
   check('nada de erro da parte no log do app', !appLines().some((l) => /máquina: (não medi|não li|este app não tem)/.test(l)), appLines().filter((l) => /máquina/.test(l)));
 
-  // 4. as fotos: o painel (o cartão no fim dos limites) e a aba Máquina do gerenciador
+  // 4. as fotos: o painel (os limites, o bloco da máquina e as sessões) e a aba Máquina do gerenciador
   fs.mkdirSync(FOTOS, { recursive: true });
   const fotos = {};
   // a janela fica à vista só o tempo das fotos; o `fecha` vem em seguida
