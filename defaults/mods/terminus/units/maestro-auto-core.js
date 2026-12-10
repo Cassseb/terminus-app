@@ -15,15 +15,18 @@
 // As regras são as do main.mjs do Terminus em Electron (915b00b), LITERAIS, em lib/assistant-main.js (o recopiador
 // terminus-tests/electron-sync.mjs, travado no lib/SOURCES.json): diagnoseSession, checkConflicts, noteCard, cardAsk,
 // assistOnPending, checkLoops, assistantTick e stuckOf, com os prompts dele. O que elas leem do processo principal do
-// Electron vem do lib/assistant-host.js, que esta parte liga. Daqui, refeito com as mesmas condições (está dentro de
-// funções grandes do main.mjs, que fazem outras coisas): o que dispara cada uma (o `announce`: a pendência nova, o
-// erro da API, a sessão que pode ter travado), a nota no cartão e o diagnóstico na linha (o `rebuild`), e o pedido do
-// cartão (o `ipcMain.handle('znotch:assistant')`, op 'card').
+// Electron vem do lib/assistant-host.js: esta parte liga o `assistant`, o `snapshot`, os avisos, o log e o git; o motor
+// (engine.js) liga os transcripts que ele já lê (o fim de cada um, relido quando muda) e roda o `stuckOf` sempre — o
+// `s.stuck` do retrato, o "pode ter travado" das telas. Daqui, refeito com as mesmas condições (está dentro de funções
+// grandes do main.mjs, que fazem outras coisas): o que dispara cada uma (o `announce`: a pendência nova, o erro da API,
+// a sessão que pode ter travado), a nota no cartão e o diagnóstico na linha (o `rebuild`), e o pedido do cartão (o
+// `ipcMain.handle('znotch:assistant')`, op 'card').
 //
 // Decisões D1 e D7: com o Terminus (Electron) aberto o novo fica em espelho, e aqui NADA roda — nenhuma chamada ao
-// modelo, nenhum `git`, nenhuma leitura de transcript, nenhum aviso, nenhuma gravação: o `assistant` do host é null e
-// as tarefas voltam antes de ler. No espelho só se mostra o que o Electron gravou: o livro das chamadas do
-// assistant.json dele (que o svc.maestro já lê) e os avisos de conflito e loop do log dele (`run.log`, só lido).
+// modelo, nenhum `git`, nenhum aviso, nenhuma gravação: o `assistant` do host é null e as tarefas voltam antes. Esta
+// parte não lê transcript nenhum (quem lê é o motor, para o painel, em qualquer modo). No espelho só se mostra o que o
+// Electron gravou: o livro das chamadas do assistant.json dele (que o svc.maestro já lê) e os avisos de conflito e loop
+// do log dele (`run.log`, só lido).
 //
 // Sem `herdr` aqui (os testes rodam no Node); o units/maestro-auto.js liga as `deps`:
 //   deps.exec(cmd, args, { timeout, cwd? }) → { code, stdout, stderr }   o `exec` do app (o git do Revisor)
@@ -45,7 +48,6 @@
 import * as R from '../lib/assistant-main.js';
 import * as H from '../lib/assistant-host.js';
 import { FUNCTIONS } from '../lib/assistant.js';
-import { entriesFromTail } from '../lib/pending.js';
 import { SETTLE_MS } from '../lib/answer.js';
 import { toastOf } from './notices-core.js';
 import { T } from '../texts/maestro-screen.js';
@@ -54,8 +56,6 @@ import { T } from '../texts/maestro-screen.js';
 export const TICK_MS = 15_000;
 /** O `announce` do Electron roda a cada retrato; aqui, a cada tique do motor: a pergunta nova, o erro, a travada. */
 export const WATCH_MS = 2000;
-/** Quanto do fim de cada transcript se lê (o `readTailAsync` do Electron, o TAIL_BYTES do pending.mjs). */
-export const TAIL_BYTES = 768 * 1024;
 /** O fim do log do Electron que o espelho lê (os avisos de conflito e loop dele). */
 export const LOG_TAIL_BYTES = 128 * 1024;
 /** O diagnóstico fica na linha da sessão por tanto (o `rebuild` do Electron). */
@@ -69,8 +69,6 @@ export const HISTORY_SHOWN = 30;
 const KEEPER_LOST_MS = 180_000;
 
 const message = (e) => String(e?.message ?? e);
-/** A pasta do projeto do Claude Code para a pasta da sessão (`C:\a\b` → `C--a-b`): o primeiro palpite do transcript. */
-const projectSlug = (cwd) => String(cwd ?? '').replace(/[^A-Za-z0-9]/g, '-');
 const KNOWN = new Set(FUNCTIONS.map((f) => f.id));
 
 /** De que função é um aviso das funções copiadas (pelo título que o Electron dá). */
@@ -123,7 +121,6 @@ export function createMaestroAuto(svc, deps = {}) {
   const now = deps.now ?? (() => Date.now());
   const log = (line) => (deps.log ?? ((l) => svc.log?.(l)))(`maestro-auto: ${line}`);
   const io = () => svc.io ?? null;
-  const join = (...p) => (svc.io?.join ? svc.io.join(...p) : p.join('/'));
   const maestro = () => svc.maestro ?? null;
   const owner = () => svc.mode?.mode === 'owner' && svc.mode?.writes === true;
   /** O dono, com o assistant.json do Maestro lido: só assim alguma função olha. */
@@ -148,8 +145,6 @@ export function createMaestroAuto(svc, deps = {}) {
   const stuckAnnounced = new Set();
   /** sessionId → até quando a pergunta respondida não dispara (o `answeredBySession` do Electron) */
   const answered = new Map();
-  /** sessionId → caminho do transcript */
-  const files = new Map();
   /** as chamadas e os `git` em andamento (o que a tarefa espera) */
   const inflight = new Set();
   let keeper = null;
@@ -217,26 +212,7 @@ export function createMaestroAuto(svc, deps = {}) {
     dueReminders: () => [],
   };
 
-  function feedsNow() {
-    try {
-      return svc.engine?.feeds?.() ?? [];
-    } catch {
-      return [];
-    }
-  }
-  /** O transcript da sessão, síncrono: o da statusline, ou o que esta parte já achou. */
-  function fileFor(id) {
-    const fromFeed = feedsNow().find((f) => f?.payload?.session_id === id)?.payload?.transcript_path;
-    return fromFeed || files.get(id) || null;
-  }
-  /** A hora do arquivo mais novo de uma pasta (os subagentes), ou null. */
-  async function newestIn(dir) {
-    const list = (await io()?.listFiles?.(dir)) ?? [];
-    let m = null;
-    for (const f of list) if (Number.isFinite(f?.mtime) && (m == null || f.mtime > m)) m = f.mtime;
-    return m;
-  }
-
+  // (os transcripts, a statusline e os subagentes do host são ligados pelo motor, engine.js)
   const hooks = {
     events: (list) => onEvents(list),
     rebuild: () => changed(),
@@ -245,8 +221,6 @@ export function createMaestroAuto(svc, deps = {}) {
       if (typeof deps.exec !== 'function') return Promise.resolve({ code: -1, stdout: '', stderr: 'sem o exec' });
       return track(deps.exec(cmd, args, { timeout: o.timeout ?? 8000, ...(o.cwd ? { cwd: o.cwd } : {}) }));
     },
-    transcriptFor: (id) => fileFor(id),
-    subagents: (dir) => newestIn(dir),
     now: () => now(),
   };
 
@@ -293,76 +267,6 @@ export function createMaestroAuto(svc, deps = {}) {
     publish();
   }
 
-  // ── os transcripts (o `refreshTranscript` do Electron, pelo que o app dá) ─────────────────────
-  async function findFile(s) {
-    const known = fileFor(s.id);
-    if (known) return known;
-    const x = io();
-    const projects = x?.paths?.projects;
-    if (!projects) return null;
-    const found = async (f) => {
-      try {
-        return (await x.fileInfo(f)) ? f : null;
-      } catch {
-        return null;
-      }
-    };
-    let file = s.cwd ? await found(join(projects, projectSlug(s.cwd), `${s.id}.jsonl`)) : null;
-    if (!file && typeof x.listDir === 'function') {
-      for (const slug of ((await x.listDir(projects)) ?? []).slice(0, 400)) {
-        file = await found(join(projects, slug, `${s.id}.jsonl`));
-        if (file) break;
-      }
-    }
-    if (file) files.set(s.id, file);
-    return file;
-  }
-
-  /** O fim do transcript da sessão, relido só quando muda (um por vez: o QuickJS corta a conta longa). */
-  async function readTranscript(s) {
-    const x = io();
-    if (!x || !ready()) return null;
-    try {
-      const file = await findFile(s);
-      if (!file) return null;
-      const info = await x.fileInfo(file);
-      if (!info) return null;
-      const c = H.transcripts.get(file);
-      if (c && c.size === info.size && c.mtimeMs === info.mtime) {
-        c.readAt = now();
-        return c;
-      }
-      const text = await x.readTail(file, TAIL_BYTES);
-      if (text == null) return null;
-      const t = { size: info.size, mtimeMs: info.mtime, entries: entriesFromTail(text), readAt: now() };
-      H.transcripts.set(file, t);
-      return t;
-    } catch (e) {
-      log(`o transcript de ${s.name}: ${message(e)}`);
-      return null;
-    }
-  }
-
-  /** O que sobrou de sessão que fechou. */
-  function prune(snap) {
-    const ids = new Set((snap?.sessions ?? []).map((s) => s.id));
-    for (const id of [...files.keys()]) if (!ids.has(id)) files.delete(id);
-    const keep = new Set([...ids].map((id) => fileFor(id)).filter(Boolean));
-    for (const f of [...H.transcripts.keys()]) if (!keep.has(f)) H.transcripts.delete(f);
-  }
-
-  /** O `feedChanges` do Electron: quando o custo ou o contexto de cada sessão mudou (o stampFeeds do motor). */
-  function fillFeedChanges() {
-    const alive = new Set();
-    for (const f of feedsNow()) {
-      const id = f?.payload?.session_id;
-      if (!id || !Number.isFinite(f.changedAt)) continue;
-      alive.add(id);
-      H.feedChanges.set(id, { at: f.changedAt });
-    }
-    for (const id of [...H.feedChanges.keys()]) if (!alive.has(id)) H.feedChanges.delete(id);
-  }
-
   // ── o que dispara (o `announce` do main.mjs) ──────────────────────────────────────────────────
   /** A cada tique do motor: a pergunta nova (o cartão), o erro da API e a sessão que pode ter travado. */
   async function watch(ctx) {
@@ -391,32 +295,23 @@ export function createMaestroAuto(svc, deps = {}) {
       if (pendingSeen && !pendingSeen.has(p.key) && !answered.has(s.id)) R.assistOnPending(s, p);
     }
     pendingSeen = seen;
-    // a sessão que pode ter travado: um diagnóstico por vez que ela para (29/09)
-    const stuckNow = new Set();
-    if (fns.diagnose?.on) {
-      fillFeedChanges();
-      for (const s of sessions) {
-        if (s.agent) continue;
-        const st = R.stuckOf(s, t);
-        if (!st) continue;
-        const k = `${s.id}|${st.since}`;
-        stuckNow.add(k);
-        if (stuckAnnounced.has(k)) continue;
-        stuckAnnounced.add(k);
-        const min = Math.round((t - st.since) / 60_000);
-        diag.push([s, `stuck|${k}`, `está trabalhando há ${min} min sem nenhum movimento`]);
-      }
+    // a sessão que pode ter travado (o `s.stuck` que o motor põe no retrato, sempre): uma vez por parada, como o aviso
+    // do Electron; o diagnóstico só com a função ligada (a parada que já estava avisada não se diagnostica depois)
+    for (const s of sessions) {
+      if (!s.stuck?.since) continue;
+      const k = `${s.id}|${s.stuck.since}`;
+      if (stuckAnnounced.has(k)) continue;
+      stuckAnnounced.add(k);
+      const min = Math.round((t - s.stuck.since) / 60_000);
+      if (fns.diagnose?.on) diag.push([s, `stuck|${k}`, `está trabalhando há ${min} min sem nenhum movimento`]);
     }
-    for (const k of [...stuckAnnounced]) if (!stuckNow.has(k)) stuckAnnounced.delete(k);
-    for (const [s, key, reason] of diag) {
-      await readTranscript(s);
-      bind(svc.snap ?? snap);
-      track(R.diagnoseSession(s, key, reason));
-    }
+    for (const k of [...stuckAnnounced]) if (!sessions.some((s) => s.stuck && k === `${s.id}|${s.stuck.since}`)) stuckAnnounced.delete(k);
+    // o fim da conversa vem do que o motor já leu (o host)
+    for (const [s, key, reason] of diag) track(R.diagnoseSession(s, key, reason));
     keepAlive(ctx);
   }
 
-  /** A cada 15 s (o `assistantTick`): o conflito e o loop, com os transcripts lidos antes. No espelho, o log do Electron. */
+  /** A cada 15 s (o `assistantTick`): o conflito e o loop, sobre os transcripts que o motor já leu. No espelho, o log do Electron. */
   async function tick(ctx) {
     pruneNotices(now());
     if (!ready()) {
@@ -426,14 +321,7 @@ export function createMaestroAuto(svc, deps = {}) {
     if (!enabled()) return;
     const snap = svc.snap;
     if (!snap) return;
-    const fns = maestro().config()?.functions ?? {};
-    for (const s of snap.sessions ?? []) {
-      if (s.agent) continue;
-      if (fns.conflict?.on || ((fns.loop?.on || fns.diagnose?.on) && s.state === 'busy')) await readTranscript(s);
-    }
-    prune(svc.snap ?? snap);
-    fillFeedChanges();
-    bind(svc.snap ?? snap);
+    bind(snap);
     R.assistantTick(now());
     keepAlive(ctx);
   }
@@ -520,10 +408,6 @@ export function createMaestroAuto(svc, deps = {}) {
     R.diagnosing.clear();
     R.conflictsAnnounced.clear();
     R.loopsAnnounced.clear();
-    H.transcripts.clear();
-    H.feedChanges.clear();
-    H.subagentMoves.clear();
-    files.clear();
     stuckAnnounced.clear();
     answered.clear();
     pendingSeen = null;
@@ -574,7 +458,6 @@ export function createMaestroAuto(svc, deps = {}) {
     notes: R.cardNotes.size,
     working: R.cardWorking.size,
     diagnoses: R.diagnoses.size,
-    transcripts: H.transcripts.size,
     events: events.length,
     foreign: foreign.events.length,
     inflight: inflight.size,

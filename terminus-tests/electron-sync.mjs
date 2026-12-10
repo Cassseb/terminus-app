@@ -7,7 +7,8 @@
 //                                                    do commit do SOURCES.json e as cópias mexidas
 //                                                    (sai com 1 se houver algo)
 //   node terminus-tests/electron-sync.mjs --write    recopia tudo (lib e testes), atualiza os sha256
-//                                                    e o commit do SOURCES.json
+//                                                    e o commit do SOURCES.json (cada arquivo com o
+//                                                    fim de linha que já tinha: CRLF fica CRLF)
 //   node terminus-tests/electron-sync.mjs --ack-adapter   o adaptador (lib/automation-store.js) é
 //                                                    nosso: depois de reler a mudança do Electron e
 //                                                    ajustar à mão, grava o sha256 novo dele
@@ -30,6 +31,32 @@ export const SOURCES_FILE = path.join(LIB_DIR, 'SOURCES.json');
 /** O texto sempre com \n: o sha256 não pode depender do autocrlf do git. */
 export const norm = (t) => String(t).replace(/\r\n/g, '\n');
 export const sha256 = (t) => crypto.createHash('sha256').update(norm(t), 'utf8').digest('hex');
+
+/**
+ * S2: o texto com o fim de linha que o arquivo já tem — CRLF fica CRLF, LF fica LF; arquivo novo (`existing` null), \n.
+ * O checkout do Windows (core.autocrlf) põe CRLF nas cópias; regravar tudo em LF as marcaria como mudadas sem mudar nada.
+ * Os sha256 não mudam (são do texto com \n).
+ */
+export function withEolOf(existing, text) {
+  const t = norm(text);
+  return typeof existing === 'string' && existing.includes('\r\n') ? t.replace(/\n/g, '\r\n') : t;
+}
+
+/** Grava mantendo o fim de linha do arquivo, e só quando o conteúdo muda (o que é igual nem é tocado). */
+export function writeKeepingEol(file, text) {
+  let existing = null;
+  try {
+    existing = fs.readFileSync(file, 'utf8');
+  } catch {
+    // ainda não existe
+  }
+  const out = withEolOf(existing, text);
+  if (existing !== out) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, out);
+  }
+  return out;
+}
 
 export function readManifest() {
   return JSON.parse(fs.readFileSync(SOURCES_FILE, 'utf8'));
@@ -292,8 +319,7 @@ export function write(manifest, root) {
       continue;
     }
     const text = buildCopy(group, e, orig, manifest);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
+    writeKeepingEol(file, text);
     e.originalSha256 = sha256(orig);
     e.copySha256 = sha256(text);
     if (e.kind === 'functions') {
@@ -303,7 +329,7 @@ export function write(manifest, root) {
     if (e.lets?.length) e.letSha256 = Object.fromEntries(e.lets.map((c) => [c, sha256(letText(orig, c))]));
     done.push(`${group} ${name}: regravado`);
   }
-  fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeKeepingEol(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
   return done;
 }
 
@@ -317,7 +343,7 @@ function ackAdapters(manifest, root) {
     e.copySha256 = sha256(fs.readFileSync(file, 'utf8'));
     done.push(`${group} ${name}: sha256 anotado`);
   }
-  fs.writeFileSync(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeKeepingEol(SOURCES_FILE, `${JSON.stringify(manifest, null, 2)}\n`);
   return done;
 }
 

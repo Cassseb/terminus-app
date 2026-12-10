@@ -14,9 +14,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpDir, fakeSvc, fakeIo, modes, pathsFor, sess, sha } from './g5-fakes.mjs';
 import { createMaestro } from '../defaults/mods/terminus/units/maestro-core.js';
-import { createMaestroAuto, electronEvents, historyRows, eventFn, TAIL_BYTES } from '../defaults/mods/terminus/units/maestro-auto-core.js';
+import { createMaestroAuto, electronEvents, historyRows, eventFn } from '../defaults/mods/terminus/units/maestro-auto-core.js';
 import { normalizeConfig } from '../defaults/mods/terminus/lib/assistant.js';
-import { BOOT_AT, JSON_ONLY } from '../defaults/mods/terminus/lib/assistant-main.js';
+import { JSON_ONLY } from '../defaults/mods/terminus/lib/assistant-main.js';
+import { setHost, transcripts as hostTranscripts } from '../defaults/mods/terminus/lib/assistant-host.js';
+import { entriesFromTail } from '../defaults/mods/terminus/lib/pending.js';
 import { T, byLanguage } from '../defaults/mods/terminus/texts/maestro-screen.js';
 
 const NOW = Date.parse('2026-12-09T14:00:00');
@@ -51,7 +53,32 @@ function fakeExec({ stat = ' app.js | 3 ++-\n 1 file changed\n', diff = 'diff --
   return { exec, calls };
 }
 
-/** O io do app sobre o disco, contando cada leitura (para provar que o espelho não lê transcript). */
+/**
+ * O papel do motor (engine.js) no host das funções copiadas: o transcript de cada sessão e o fim dele já lido. Aqui,
+ * do disco do Node na hora (no app, o motor lê o fim de cada transcript a cada tique, quando muda).
+ */
+function fakeEngineHost(paths, list) {
+  const fileOf = (id) => {
+    const s = list.find((x) => x.id === id);
+    const f = s ? path.join(paths.projects, slug(s.cwd), `${id}.jsonl`) : null;
+    return f && fs.existsSync(f) ? f : null;
+  };
+  setHost({
+    transcriptFor: fileOf,
+    transcript: (file) => {
+      try {
+        const st = fs.statSync(file);
+        return { size: st.size, mtimeMs: Math.floor(st.mtimeMs), entries: entriesFromTail(fs.readFileSync(file, 'utf8')) };
+      } catch {
+        return null;
+      }
+    },
+    feedChange: () => null,
+    subagents: async () => null,
+  });
+}
+
+/** O io do app sobre o disco, contando cada leitura (para provar que a parte não lê transcript nenhum). */
 function countingIo(paths) {
   const io = fakeIo(paths);
   const reads = [];
@@ -128,6 +155,7 @@ async function world({ mode = 'owner', on = [], caps = null, ledger = [], sessio
   const io = countingIo(paths);
   const svc = fakeSvc({ mode: modes[mode](dir), io });
   svc.engine = { feeds: () => [] };
+  fakeEngineHost(paths, list);
   const t = { now: clock };
   const fake = fakeRun();
   const git = fakeExec({ stat, diff });
@@ -202,7 +230,9 @@ for (const mode of ['mirror', 'parked']) {
     // as contas: zero chamadas ao modelo, zero git, zero leitura de transcript, zero aviso, zero gravação
     assert.equal(w.fake.calls.length, 0, 'nenhum claude -p');
     assert.equal(w.git.calls.length, 0, 'nenhum git');
-    assert.deepEqual(w.io.reads.filter((r) => r.path.startsWith(w.paths.projects)), [], 'nenhum transcript lido');
+    assert.deepEqual(w.io.reads.filter((r) => r.path.startsWith(w.paths.projects)), [], 'a parte não lê transcript');
+    // os transcripts estão à mão (o motor os lê para o painel em qualquer modo), e mesmo assim nada roda
+    assert.ok(hostTranscripts.get(path.join(w.paths.projects, slug('/work/site'), 'site.jsonl'))?.entries.length > 0);
     assert.equal(w.notified.length, 0, 'nenhum aviso');
     assert.equal(w.sounds.length, 0, 'nenhum som');
     assert.deepEqual(w.svc.attention['maestro-auto'] ?? [], []);
@@ -408,20 +438,30 @@ test('diagnóstico ligado: o erro da API novo vai ao modelo com o fim da convers
   assert.ok(sessOf(w, 'api').diagnosis.text);
 });
 
-test('diagnóstico ligado: a sessão trabalhando sem movimento há 20 min ou mais (pode ter travado) — um diagnóstico por parada', async () => {
-  // o relógio bem depois do começo do Terminus (os 2 primeiros minutos não contam)
-  const clock = Math.max(BOOT_AT, Date.now()) + 3 * 3600e3;
-  const sessions = [sess('site', { name: 'site', cwd: '/work/site', state: 'busy', since: clock - 3600e3, where: { terminal: 't-site' } })];
-  const w = await world({ on: ['diagnose'], clock, sessions, transcripts: { site: [said('rodando a migração', clock - 3600e3)] } });
-  const file = path.join(w.paths.projects, slug('/work/site'), 'site.jsonl');
-  const old = new Date(clock - 40 * 60e3);
-  fs.utimesSync(file, old, old);
+test('diagnóstico ligado: a sessão que pode ter travado (o `s.stuck` que o motor põe no retrato) — um diagnóstico por parada', async () => {
+  const stuck = { since: NOW - 40 * 60e3 };
+  const busy = (extra = {}) => [sess('site', { name: 'site', cwd: '/work/site', state: 'busy', since: NOW - 3600e3, where: { terminal: 't-site' }, ...extra })];
+  const w = await world({ on: ['diagnose'], sessions: busy(), transcripts: { site: [said('rodando a migração', NOW - 3600e3)] } });
   await step(w);
-  await step(w);
+  assert.equal(w.fake.calls.length, 0, 'sem a travada no retrato, nada');
+  await step(w, busy({ stuck }));
   assert.equal(w.fake.calls.length, 1);
-  assert.ok(w.fake.calls[0].o.input.startsWith('A sessão "site" (pasta /work/site) está trabalhando há 40 min sem nenhum movimento.'));
-  await step(w);
+  const p = w.fake.calls[0].o.input;
+  assert.ok(p.startsWith('A sessão "site" (pasta /work/site) está trabalhando há 40 min sem nenhum movimento.'));
+  assert.ok(p.includes('Claude: rodando a migração'), 'o fim da conversa vem do que o motor leu');
+  await step(w, busy({ stuck }));
   assert.equal(w.fake.calls.length, 1, 'a mesma parada não diagnostica de novo');
+  // voltou a andar e parou outra vez: outra parada, outro diagnóstico
+  await step(w, busy());
+  await step(w, busy({ stuck: { since: NOW - 25 * 60e3 } }));
+  assert.equal(w.fake.calls.length, 2);
+
+  // como no Electron: a parada que já estava avisada quando o diagnóstico foi ligado não se diagnostica depois
+  const late = await world({ sessions: busy({ stuck }) });
+  await step(late, busy({ stuck }));
+  await late.maestro.setConfig({ functions: { diagnose: { on: true } } });
+  await step(late, busy({ stuck }));
+  assert.equal(late.fake.calls.length, 0);
 });
 
 // ── os tetos e a medição ──────────────────────────────────────────────────────────────────────────
@@ -517,7 +557,6 @@ test('o histórico: as chamadas e os avisos juntos, o mais novo primeiro, até 3
   assert.equal(eventFn('Diagnóstico de site'), 'diagnose');
   assert.equal(eventFn('x pode estar em loop'), 'loop');
   assert.equal(eventFn('outro'), null);
-  assert.equal(TAIL_BYTES, 768 * 1024);
 });
 
 test('os avisos em inglês: os títulos e os corpos das funções do Electron traduzidos', () => {

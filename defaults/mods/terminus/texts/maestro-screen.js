@@ -136,6 +136,8 @@ const pt = {
     askMore: "pedir mais ao Maestro…",
     inputTip: "Ex.: explique o passo 2 · escreva uma resposta dizendo que só amanhã · quais os riscos? (Enter envia)",
   },
+  // o diagnóstico do Maestro na linha da sessão (o `title` do `sess-diag` do Electron)
+  diagTip: (at, text) => `Diagnóstico do Maestro, ${at}:\n${text}`,
 
   // ── as funções que rodam sozinhas (a parte `maestro-auto`) ──
   auto: {
@@ -269,6 +271,7 @@ const en = {
     askMore: "ask the Maestro more…",
     inputTip: "E.g.: explain step 2 · write an answer saying only tomorrow · what are the risks? (Enter sends)",
   },
+  diagTip: (at, text) => `Maestro's diagnosis, ${at}:\n${text}`,
 
   auto: {
     gone: "this question is no longer open",

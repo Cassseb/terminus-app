@@ -5,37 +5,42 @@
 // lib/assistant-main.js o importa, e os nomes daqui valem dentro dele no lugar dos do main.mjs.
 //
 // Os que mudam com o tempo (o `assistant`, o `snapshot`) são `let` daqui, trocados pelo `setHost`: o import é vivo, a
-// cópia vê o valor novo. Os Maps (`transcripts`, `feedChanges`, `subagentMoves`) são os mesmos objetos sempre: a parte
-// os enche, a cópia lê e apaga, como no Electron.
+// cópia vê o valor novo. Quem liga: a parte `maestro-auto` (o `assistant`, o `snapshot`, os avisos, o log, o git) e o
+// motor (engine.js: os transcripts que ele já lê, a statusline e os subagentes) — cada um as suas chaves.
 //
 //   assistant      o `createAssistant` do Electron, visto pelas funções: { config, call(o), dueReminders(now) }. A
 //                  parte o liga ao svc.maestro (G7), que já tem a fila de uma chamada por vez, os tetos (`canRun`) e a
 //                  medição. null fora do dono: as funções copiadas começam todas por `if (!assistant…) return`, então
 //                  no espelho e no parado nada roda (decisões D1 e D7). `dueReminders` devolve []: os lembretes são da
-//                  parte `maestro` (units/maestro-core.js), com a mesma regra.
+//                  parte `maestro` (units/maestro-core.js), com a mesma regra. O `stuckOf` não olha o `assistant`: o
+//                  motor o roda sempre, para o "pode ter travado" das telas (como o `rebuild` do Electron).
 //   snapshot       o retrato da vez (svc.snap); null fora do dono.
 //   win            a janela: `win.webContents.send('znotch:events', eventos)` vira o aviso do app (a parte).
 //   rebuild()      um retrato novo já (svc.tickNow): o cartão mostra "o Maestro está lendo…" e a nota.
-//   transcriptFor(id) → caminho | null, e `transcripts` (caminho → { size, mtimeMs, entries, readAt }): síncronos,
-//                  como no Electron. O app só lê de forma assíncrona: a parte lê antes, numa tarefa, e põe aqui.
-//   feedChanges    sessionId → { at }: quando o custo ou o contexto da statusline mudou (o stampFeeds do motor).
+//   transcriptFor(id) → caminho | null, e `transcripts.get(caminho)` → { size, mtimeMs, entries }: síncronos, como no
+//                  Electron, do que o motor já leu (o fim de cada transcript, 768 KB, relido quando muda).
+//   feedChanges.get(id) → { at }: quando o custo ou o contexto da statusline mudou (o stampFeeds do motor).
 //   subagentMoves, subagentMove(id, file, now)   o último movimento dos subagentes (o `stuckOf`): a mesma memória de
-//                  60 s do Electron; o `fs.promises.readdir/stat` dele vira a leitura da parte (`subagents(dir)`).
+//                  60 s do Electron; o `fs.promises.readdir/stat` dele vira a leitura do motor (`subagents(dir)`).
 //   runCmd(cmd, args, { timeout }) → { code, stdout, stderr }   o `exec` do app (o `git diff` do Revisor).
 //   log(linha), path (só o `basename`), Notification ({ isSupported: () => false }: o aviso do sistema com a janela
 //   escondida é do notch, decisão D8) e NOTE_ICON.
 //
-// Nada aqui lê nem grava arquivo, nem chama o app: só repassa ao que a parte ligou.
+// Nada aqui lê nem grava arquivo, nem chama o app: só repassa ao que a parte e o motor ligaram.
 
-/** O que a parte liga (setHost). */
+/** O que a parte e o motor ligam (setHost). */
 const hooks = {
+  // a parte `maestro-auto`
   events: null,
   rebuild: null,
   log: null,
   runCmd: null,
-  transcriptFor: null,
-  subagents: null,
   now: null,
+  // o motor (engine.js)
+  transcriptFor: null,
+  transcript: null,
+  feedChange: null,
+  subagents: null,
 };
 
 /** O `createAssistant` (ou null: fora do dono, nada roda). */
@@ -43,10 +48,19 @@ export let assistant = null;
 /** O retrato da vez (ou null). */
 export let snapshot = null;
 
-/** Os transcripts já lidos pela parte: caminho → { size, mtimeMs, entries, readAt }. */
-export const transcripts = new Map();
-/** sessionId → { at }: a última mudança do custo ou do contexto que a statusline disse. */
-export const feedChanges = new Map();
+const ask = (name, arg) => {
+  const f = hooks[name];
+  if (typeof f !== 'function') return undefined;
+  try {
+    return f(arg) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+/** Os transcripts que o motor já leu: `get(caminho)` → { size, mtimeMs, entries } (o Map do main.mjs, só o get). */
+export const transcripts = { get: (file) => ask('transcript', file) };
+/** `get(sessionId)` → { at }: a última mudança do custo ou do contexto que a statusline disse (o motor). */
+export const feedChanges = { get: (id) => ask('feedChange', id) };
 /** sessionId → { at, mtime }: o último movimento dos subagentes (a memória do `subagentMove`). */
 export const subagentMoves = new Map();
 
@@ -87,14 +101,9 @@ export async function runCmd(cmd, args, o = {}) {
   }
 }
 
-/** O transcript da sessão, do que a parte já achou (síncrono, como no Electron). */
+/** O transcript da sessão, do que o motor já achou (síncrono, como no Electron). */
 export function transcriptFor(sessionId) {
-  if (typeof hooks.transcriptFor !== 'function') return null;
-  try {
-    return hooks.transcriptFor(sessionId) ?? null;
-  } catch {
-    return null;
-  }
+  return ask('transcriptFor', sessionId) ?? null;
 }
 
 const nowMs = () => (typeof hooks.now === 'function' ? hooks.now() : Date.now());
@@ -109,9 +118,10 @@ export function subagentMove(id, file, now) {
     subagentMoves.set(id, { at: now, mtime: c?.mtime ?? null });
     const base = String(file).replace(/\.jsonl$/i, '');
     const dir = `${base}${base.includes('\\') && !base.includes('/') ? '\\' : '/'}subagents`;
-    if (typeof hooks.subagents === 'function') {
+    const read = hooks.subagents;
+    if (typeof read === 'function') {
       Promise.resolve()
-        .then(() => hooks.subagents(dir))
+        .then(() => read(dir))
         .then((m) => subagentMoves.set(id, { at: nowMs(), mtime: Number.isFinite(m) ? m : null }))
         .catch(() => {});
     }
@@ -120,8 +130,9 @@ export function subagentMove(id, file, now) {
 }
 
 /**
- * A parte liga o que as funções leem. Só as chaves dadas mudam: `assistant` e `snapshot` (os valores da vez) e os
- * ganchos (`events`, `rebuild`, `log`, `runCmd`, `transcriptFor`, `subagents`, `now`).
+ * A parte e o motor ligam o que as funções leem. Só as chaves dadas mudam: `assistant` e `snapshot` (os valores da
+ * vez) e os ganchos — da parte, `events`, `rebuild`, `log`, `runCmd` e `now`; do motor, `transcriptFor`, `transcript`,
+ * `feedChange` e `subagents`.
  */
 export function setHost(h = {}) {
   if ('assistant' in h) assistant = h.assistant ?? null;
@@ -129,12 +140,10 @@ export function setHost(h = {}) {
   for (const k of Object.keys(hooks)) if (k in h) hooks[k] = typeof h[k] === 'function' ? h[k] : null;
 }
 
-/** Esquece o que foi lido (o modo mudou, ou um teste começa do zero). */
+/** Tudo de volta ao começo (os testes). */
 export function resetHost() {
   assistant = null;
   snapshot = null;
-  transcripts.clear();
-  feedChanges.clear();
   subagentMoves.clear();
   for (const k of Object.keys(hooks)) hooks[k] = null;
 }
