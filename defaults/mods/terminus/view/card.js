@@ -11,7 +11,13 @@
 // As peças e o controlador estão em attach.js (e attach-calc.js, puro, com testes).
 //
 // FICAM PARA DEPOIS (não estão nesta versão): rascunhos guardados entre aberturas (drafts.ts), o
-// copiar, a nota do Maestro (AssistNote), "Ir ao terminal" e o pager/esconder entre vários cartões.
+// copiar, "Ir ao terminal" e o pager/esconder entre vários cartões.
+//
+// A nota do Maestro (o AssistNote e o AssistAsk do Electron, pacote S2): em cima do corpo, o que o Maestro disse da
+// pergunta — o resumo e a resposta sugerida (que vai com um clique), os riscos antes do aval, o que a permissão faz — e
+// o pedido: "Maestro · Resumir e sugerir a resposta" (ou "Revisar o que mudou", ou "Explicar a permissão") e a caixa
+// "ou peça outra coisa ao Maestro…". Vem de `s.pending.assist`, que a parte `maestro-auto` só põe no dono com o
+// Maestro ligado: no espelho (o Electron aberto) não há nota nem pedido (decisões D1 e D7).
 //
 // "Levar ao líder" (o LeaderDecides, pacote G5): na pergunta de um membro de grupo com o líder no
 // ar, a linha "membro do grupo X: quem decide é o líder" e o botão, de view/leader-requests.js.
@@ -25,8 +31,10 @@ import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { settings } from "herdr";
 import { T } from "../texts.js";
 import * as A from "./card-answer.js";
-import { toLeaderLine } from "./leader-requests.js";
+import { toLeaderLine, requestOf } from "./leader-requests.js";
 import { attachOf, bindAttach, attachButtons, attachRow, attachDrop } from "./attach.js";
+import { asksForRelease } from "../lib/assistant.js";
+import { T as TS } from "../texts/maestro-screen.js";
 
 /** A largura que a fileira de anexos supõe (a coluna lateral é de 404 px, menos o respiro do cartão): errar para menos só deixa folga. */
 const ATTACH_WIDTH = 340;
@@ -63,6 +71,7 @@ function reset(st, key) {
   st.picked = null; // perguntas do transcript: a resposta de cada uma
   st.mchecks = new Set(); // reply de uma pergunta só, múltipla escolha
   st.saidAll = false;
+  st.assist = { busy: false, err: null, waitUntil: 0 }; // o pedido ao Maestro (S2): indo, o erro, esperando a nota
 }
 
 function stateFor(s, p) {
@@ -557,6 +566,158 @@ function multiReply(ctx, r, intro, outro) {
       .child(button(ctx, "send", filled > 1 ? T.card.sendAnswers : T.card.sendOne, sendAll, { primary: true, disabled: !filled }))));
 }
 
+// ── O que o Maestro disse desta pergunta (o AssistNote do PendingCard.tsx, S2) ──
+// Nada roda sozinho (o dono, 01/10: "só faça as coisas se programado e solicitado"): sem nota, o cartão só oferece o
+// pedido; quem aperta é você. A nota tem o `.assist-note` do Electron: a marca MAESTRO, a borda verde-água à esquerda.
+const teal = (t) => t.ansi6;
+const RISK_TONE = { alto: (t) => t.ansi1, médio: (t) => t.ansi3, baixo: (t) => t.ansi2 };
+/** Depois do pedido, enquanto a nota não chega (o retrato traz o "lendo"), o cartão segue dizendo que lê. */
+const ASSIST_WAIT_MS = 10_000;
+
+const maestroMark = (ctx) => div().flex_none().text_size(9.5).font_semibold().text_color(teal(ctx.t)).child(TS.card.tag.toUpperCase());
+
+/** Uma caixa de uma linha sem anexos (a do Maestro não manda nada ao terminal): nasce num evento, como as outras. */
+function plainField(ctx, name, placeholder, onSubmit, { disabled = false, tip = null } = {}) {
+  const { t, st } = ctx;
+  st.submits.set(name, onSubmit);
+  const make = (cx, focus) => {
+    sweep();
+    let input = st.inputs.get(name);
+    if (!input) {
+      input = InputState.new({ placeholder, value: st.text[name] ?? "" });
+      input.on("change", () => {
+        st.text[name] = input.value();
+      });
+      input.on("submit", (_e, cx) => st.submits.get(name)?.(cx));
+      st.inputs.set(name, input);
+      cx.notify();
+    }
+    if (focus) {
+      input.focus();
+      cx.timer.after(80, () => input.focus());
+    }
+  };
+  if (!disabled) st.makers.set(name, make);
+  const frame = (el) => el.flex_1().min_w(160).h(28).px(9).rounded(8).border_1().border_color(t.border).bg(t.background).text_size(12);
+  const input = st.inputs.get(name);
+  if (input && !disabled) return frame(Input.new(input)).text_color(t.foreground);
+  const shown = st.text[name] ?? "";
+  const el = frame(h_flex().id(`c-${ctx.sid}-f-${name}`).items_center().text_color(shown ? t.foreground : t.dim))
+    .child(div().min_w(0).truncate().child(shown || placeholder));
+  if (disabled) return el.opacity(0.5);
+  return el.cursor_pointer().when(Boolean(tip), (e) => e.tooltip(tip)).on_click((_e, cx) => make(cx, true));
+}
+
+/** O pedido ao Maestro: o botão pronto (sem nota ainda), a caixa do seu pedido (Enter envia) e o "lendo…". */
+function assistAsk(ctx, actions, { working, preset, failed }) {
+  const { t, st } = ctx;
+  const a = st.assist;
+  const req = requestOf(actions);
+  const reading = working || a.busy || Date.now() < a.waitUntil;
+  const ask = (payload, cx) => {
+    if (a.busy || working) return;
+    a.busy = true;
+    a.err = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let r;
+      try {
+        r = await req("maestro.card", { sessionId: ctx.sid, ...payload });
+      } catch (e) {
+        r = { error: String(e?.message ?? e) };
+      }
+      a.busy = false;
+      if (r?.error) {
+        a.err = r.error;
+        // o que você escreveu volta para a caixa
+        if (payload.ask) {
+          st.text.assist = payload.ask;
+          st.inputs.get("assist")?.set_value(payload.ask);
+        }
+      } else a.waitUntil = Date.now() + ASSIST_WAIT_MS;
+      cx.notify();
+    });
+  };
+  const send = (cx) => {
+    const v = (st.text.assist ?? "").trim();
+    if (!v || reading) return;
+    st.text.assist = "";
+    st.inputs.get("assist")?.set_value("");
+    ask({ ask: v }, cx);
+  };
+  const err = a.err ?? failed;
+  return h_flex().id(`c-${ctx.sid}-assist-ask`).w_full().gap(10).items_center().flex_wrap()
+    .when(reading, (e) => e.child(div().id(`c-${ctx.sid}-assist-wait`).flex_none().text_size(12).text_color(t.muted)
+      .loop("opacity", { from: 0.45, to: 1, period: 1600 }).child(TS.card.working)))
+    .when(!reading && Boolean(preset), (e) => e.child(h_flex().id(`c-${ctx.sid}-assist-go`).flex_none().gap(7).px(10).py(5).rounded(6).items_center()
+      .border_1().border_color(t.input).bg(t.raised).text_size(12).text_color(t.foreground)
+      .cursor_pointer().hover((x) => x.opacity(0.88)).tooltip(TS.card.presetTip)
+      .on_click((_e, cx) => ask({}, cx))
+      .child(maestroMark(ctx))
+      .child(div().child(preset))))
+    .child(plainField(ctx, "assist", preset ? TS.card.askOther : TS.card.askMore, send, { disabled: reading, tip: TS.card.inputTip }))
+    .when(Boolean(err) && !reading, (e) => e.child(div().w_full().text_size(11.5).text_color(t.ansi1).child(err)));
+}
+
+/** O selo do risco da permissão ("risco médio"), nas cores do Electron. */
+function riskChip(ctx, risk) {
+  const tone = (RISK_TONE[risk] ?? RISK_TONE.médio)(ctx.t);
+  return div().flex_none().px(7).rounded_full().text_size(10.5).font_semibold().text_color(tone).bg(`${tone}24`).child(TS.card.risk(risk));
+}
+
+/** A resposta que o Maestro sugere: um clique a envia (o `.suggest.assist-suggest`). */
+function assistSuggestion(ctx, text) {
+  const { t } = ctx;
+  const el = h_flex().id(`c-${ctx.sid}-assist-sugg`).gap(8).items_start().px(10).py(6).rounded(8).border_1().border_color(`${teal(t)}66`).bg(`${teal(t)}1a`)
+    .child(div().flex_none().text_size(9.5).font_semibold().text_color(teal(t)).child(`✻ ${TS.card.suggestion.toUpperCase()}`))
+    .child(div().flex_1().min_w(0).text_size(12).italic().text_color(t.foreground).child(text));
+  if (!ctx.live) return el.opacity(0.5);
+  return el.cursor_pointer().hover((e) => e.opacity(0.88)).tooltip(TS.card.suggestionTip)
+    .on_click((_e, cx) => ctx.send(cx, A.answerText(ctx.p.key, text)));
+}
+
+/** A nota do Maestro, ou só o pedido (sem nota ainda). null sem `s.pending.assist` (o espelho, o Maestro desligado). */
+function assistNote(ctx, actions) {
+  const { t, p } = ctx;
+  const a = p.assist;
+  if (!a || typeof a !== "object") return null;
+  const release = p.kind === "reply" && asksForRelease(p.question ?? p.text ?? "");
+  const permission = p.kind === "permission";
+  const empty = !a.summary && !a.suggestion && !a.risks && !a.explain && !a.answer;
+  const what = release ? TS.card.review : permission ? TS.card.permission : TS.card.triage;
+  const ask = assistAsk(ctx, actions, { working: Boolean(a.working), preset: empty ? what : null, failed: a.failed ?? null });
+  if (empty) return ask;
+  const risks = Array.isArray(a.risks) ? a.risks : null;
+  return v_flex().id(`c-${ctx.sid}-assist`).w_full().gap(6).px(12).py(9).rounded(10).border_l(2).border_color(teal(t)).bg(`${teal(t)}12`)
+    .max_h(260).overflow_y_scrollbar()
+    .child(maestroMark(ctx))
+    .when(Boolean(a.answer), (e) => e.child(v_flex().gap(4)
+      .when(Boolean(a.asked), (x) => x.child(div().text_size(11).text_color(t.muted).child(TS.card.asked(a.asked))))
+      .child(md(ctx, "assist-answer", a.answer, 12.5))))
+    .when(Boolean(a.summary), (e) => e.child(div().text_size(12.5).line_height("19px").text_color(t.foreground).child(a.summary)))
+    .when(Boolean(a.explain), (e) => e.child(h_flex().gap(6).items_start().flex_wrap()
+      .when(Boolean(a.risk), (x) => x.child(riskChip(ctx, a.risk)))
+      .child(div().flex_1().min_w(0).text_size(12.5).line_height("19px").text_color(t.foreground).child(a.explain))))
+    .when(Boolean(risks?.length), (e) => e.child(v_flex().gap(2)
+      .child(div().text_size(12).text_color(t.muted).child(TS.card.risksHead))
+      .children((risks ?? []).map((r, i) => h_flex().id(`c-${ctx.sid}-risk-${i}`).gap(6).items_start().pl(6)
+        .child(div().flex_none().text_size(12).text_color(t.muted).child("•"))
+        .child(div().flex_1().min_w(0).text_size(12.5).line_height("18px").text_color(t.foreground).child(String(r)))))))
+    .when(Boolean(risks) && risks.length === 0, (e) => e.child(div().text_size(12.5).text_color(t.foreground).child(TS.card.noRisk)))
+    .when(p.kind === "reply" && ctx.interactive && Boolean(a.suggestion), (e) => e.child(assistSuggestion(ctx, a.suggestion)))
+    .child(ask);
+}
+
+// "Maestro" no cartão. Se quebrar, o cartão segue sem ela.
+function assistBlock(ctx, actions) {
+  try {
+    return assistNote(ctx, actions);
+  } catch (e) {
+    console.log(`terminus: a nota do Maestro de ${ctx.s.id} falhou: ${e?.message ?? e}`);
+    return null;
+  }
+}
+
 // ── O cartão ───────────────────────────────────────────────────────────────
 function body(ctx) {
   const p = ctx.p;
@@ -642,6 +803,7 @@ export function pendingCard(t, s, snap, actions, opts = {}) {
     },
   };
   const leader = leaderNote(ctx, actions);
+  const assist = assistBlock(ctx, actions);
   const box = opts.bare ? v_flex().id(`card-${s.id}-${opts.bare}`).gap(10) : v_flex().id(`card-${s.id}`).gap(8).p(10).rounded(8).bg(t.surface).border_1().border_color(t.border);
   return box
     // apontar o mouse no cartão faz nascer as caixas de texto (não dá para nascerem no render)
@@ -652,6 +814,7 @@ export function pendingCard(t, s, snap, actions, opts = {}) {
     })
     .when(heldNote(ctx), (e) => e.child(heldNote(ctx)))
     .when(Boolean(leader), (e) => e.child(leader))
+    .when(Boolean(assist), (e) => e.child(assist))
     .child(body(ctx))
     .when(footer(ctx), (e) => e.child(footer(ctx)));
 }
